@@ -38,6 +38,9 @@ spring:
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USER:guest}
     password: ${RABBITMQ_PASS:guest}
+    connection-timeout: 5000
+    publisher-confirm-type: correlated
+    publisher-returns: true
     listener:
       simple:
         retry:
@@ -55,6 +58,8 @@ spring:
       timeout: 2000ms
 
 research-agent:
+  outbox:
+    poll-ms: ${OUTBOX_POLL_MS:2000}
   evidence:
     publisher-groups-json: ${EVIDENCE_PUBLISHER_GROUPS_JSON:{}}
   auth:

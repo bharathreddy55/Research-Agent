@@ -1,6 +1,6 @@
 # Solutions to the nine build-review comments
 
-Recommendations based on the current repository, updated 27 October 2026. Comments 1 and 4 have focused regression coverage. Comment 2's source grouping is implemented with regression acceptance pending. Comment 3's grounded report path is implemented; semantic support assessment remains open. Comments 5–9 remain a plan. Existing authentication, ownership checks, PDF isolation, cancellation, and terminal commit ordering must be preserved. Budgeting and model pricing are outside scope.
+Recommendations based on the current repository, updated 27 October 2026. Comments 1, 4, and 5 have focused regression coverage. Comment 2's source grouping is implemented with regression acceptance pending. Comment 3's grounded report path is implemented; semantic support assessment remains open. Comments 6–9 remain a plan. Existing authentication, ownership checks, PDF isolation, cancellation, and terminal commit ordering must be preserved. Budgeting and model pricing are outside scope.
 
 ## 1. Unchecked quotations — ReaderAgent
 
@@ -48,6 +48,8 @@ CompositeSearchService may try an explicitly configured alternative provider. Pr
 **Acceptance:** empty results produce no guessed URL/title/snippet; a provider outage is visible; one successful source and one failed provider yield an honestly labelled partial result when appropriate.
 
 ## 5. Database / queue inconsistency — RunService / ResearchJobProducer
+
+**Implemented 27 October 2026:** Run creation and the `research_job_outbox` intent share one transaction. A scheduled dispatcher claims rows with a lease, publishes persistent messages bearing a stable run ID, waits for a correlated broker confirmation, checks mandatory returns, and marks delivery in a separate short transaction. Failed and expired claims retry with backoff. The existing locked `tryStartRun` transition rejects duplicate deliveries. Nine focused tests cover rollback, visibility before commit, publication failure, routing failure, expired-claim recovery, retry backoff, and duplicate claims. The tests use H2 and broker doubles; PostgreSQL concurrency and live RabbitMQ operation remain to be checked. This gives at-least-once publication and idempotent run start, not exactly-once external model calls.
 
 In the API transaction, insert the run and an `outbox_events` row together. Publish only committed outbox rows. A publisher claims rows in short transactions, records a publisher lease, sends a persistent message with a stable event ID, and waits for a broker confirmation and successful routing before marking delivery.
 

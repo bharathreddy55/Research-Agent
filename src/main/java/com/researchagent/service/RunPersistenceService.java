@@ -53,7 +53,7 @@ public class RunPersistenceService {
 
     /**
      * Creates a new {@link RunEntity} row with PENDING status.
-     * Called by the worker before handing off to the orchestrator.
+     * Called by the API while recording a job intent in the same transaction.
      */
     @Transactional
     public void createRun(String runId, String userId, String query, String depth, long budgetCapPaise) {
@@ -114,8 +114,8 @@ public class RunPersistenceService {
     @Transactional
     public boolean tryStartRun(String runId) {
         Optional<RunEntity> found = runRepository.findByIdForUpdate(runId);
-        // Publication currently precedes the API transaction's commit. Retry a
-        // missing row instead of acknowledging a message whose row is not visible yet.
+        // A committed outbox event must reference a committed run. A missing row is
+        // a data-integrity error; leave the message unacknowledged for investigation.
         if (found.isEmpty()) throw new IllegalStateException("Run is not yet available: " + runId);
         RunEntity entity = found.get();
         if (!RunStatus.PENDING.name().equals(entity.getStatus()) && !RunStatus.QUEUED.name().equals(entity.getStatus())) return false;

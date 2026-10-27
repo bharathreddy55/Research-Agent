@@ -64,7 +64,7 @@ public class RunService {
     }
 
     /**
-     * Enqueues a new research run after rate limit verification.
+     * Creates a run and its durable publication intent after rate limit verification.
      */
     @Transactional
     public RunResponse createAndEnqueueRun(CreateRunRequest request) {
@@ -82,7 +82,7 @@ public class RunService {
         persistenceService.createRun(runId, effectiveUserId, request.getQuery(), depth, budgetCap);
         jobProducer.enqueueJob(runId, effectiveUserId, request.getQuery(), depth, budgetCap);
 
-        log.info("Successfully created and enqueued run {}", runId);
+        log.info("Created run {} with durable publication intent", runId);
         return getRun(runId);
     }
 

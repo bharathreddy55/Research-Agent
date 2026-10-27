@@ -71,7 +71,7 @@ Each sprint delivers a testable, verified milestone of the PRD requirements.
   - [x] Primary Queue: `research.jobs.queue` with dead-letter routing to `research.dlx`.
   - [x] Dead Letter Exchange & Queue: `research.dlx` -> `research.dlq` for poison messages.
   - [x] Retry Policy: Up to 3 attempts with exponential backoff before routing to DLQ.
-  - [x] `ResearchJobProducer`: Enqueues research job payload `{runId, query, depth, budgetCapPaise}`.
+  - [x] `ResearchJobProducer`: Saves a durable job intent with the run; `ResearchJobOutboxDispatcher` publishes it after commit with broker confirmation and retry.
 - [x] **Asynchronous Agent Worker Engine**:
   - [x] `ResearchWorkerConsumer`: Listens to `research.jobs.queue`, triggers `ResearchOrchestrator`, and updates database records after each state transition.
   - [x] Global daily spend cap check before starting run (Audit B4).
@@ -87,7 +87,7 @@ Each sprint delivers a testable, verified milestone of the PRD requirements.
 > **Goal**: Expose the Spring Boot REST API, connect the Redis-to-SSE event streaming bridge for live browser updates, implement job cancellation, rate limiting, and worker crash recovery.
 
 - [✅] **REST API Endpoints (PRD §9)**:
-  - [✅] `POST /api/runs`: Create and enqueue research run `{query, depth, budgetCapPaise}` with `@Valid` Bean Validation (Audit B3: query max 500 chars, depth whitelist).
+  - [✅] `POST /api/runs`: Create a run and outbox intent together for `{query, depth, budgetCapPaise}` with `@Valid` Bean Validation (Audit B3: query max 500 chars, depth whitelist).
   - [✅] `GET /api/runs`: List user runs with pagination, date, cost, status.
   - [✅] `GET /api/runs/{id}`: Detailed run status, timing, tokens, cost.
   - [✅] `GET /api/runs/{id}/stream`: SSE endpoint streaming live progress events.

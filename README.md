@@ -16,16 +16,26 @@ Give ResearchAgent any complex research topic; a team of **7 autonomous AI agent
 graph TD
     User([User / Browser]) <-->|React 18 Dashboard| Frontend[Nginx / Vite UI]
     User <-->|HTTP / SSE Stream| API[Spring Boot 3 REST API]
-    API -->|Enqueue Job| RabbitMQ[(RabbitMQ Queue)]
+    API -->|Commit run + outbox intent| Postgres[(PostgreSQL DB)]
+    Postgres -->|Claim committed intent| Dispatcher[Outbox Dispatcher]
+    Dispatcher -->|Confirmed persistent message| RabbitMQ[(RabbitMQ Queue)]
     RabbitMQ -->|Consume Job| Worker[Async Agent Worker]
     Worker <-->|7-Agent Loop| Orchestrator[Research Orchestrator]
     Orchestrator <-->|LLM API| Gemini[Gemini 1.5 Flash / OpenAI]
     Orchestrator <-->|Web Search| Search[Tavily API / Fallback]
     Orchestrator <-->|SSRF Guard| SafeReader[SafeWebReader Jsoup]
-    Worker -->|Persist Runs/Steps| Postgres[(PostgreSQL DB)]
+    Worker -->|Persist Runs/Steps| Postgres
     Worker -->|Publish Progress| Redis[(Redis Pub/Sub)]
     Redis -->|SSE Events| API
 ```
+
+---
+
+### Durable job publication
+
+Creating a run commits its database row and a `research_job_outbox` intent in one transaction. A scheduled dispatcher claims committed intents, publishes persistent messages, and marks them sent only after RabbitMQ confirms delivery and does not return the message as unroutable. Failed attempts remain in the outbox with backoff; expired publication claims can be reclaimed after a restart. The RabbitMQ message ID is the run ID, and the worker's locked run-status transition prevents duplicate messages from starting an already claimed or completed run.
+
+Set `OUTBOX_POLL_MS` to change the dispatcher interval (default 2000 ms). Outbox rows remain in the database after delivery for audit. This provides recoverable, at-least-once publication; a crash after broker acceptance and before marking the row sent can produce a duplicate message. Offline tests cover rollback, commit visibility, retry, expired-claim recovery, routing/confirmation failure, and duplicate worker claims. PostgreSQL and live RabbitMQ behavior still need deployment verification.
 
 ---
 

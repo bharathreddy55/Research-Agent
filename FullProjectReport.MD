@@ -121,7 +121,7 @@ Supabase **Auth** is a separate product and is not used by this application. Con
 
 - Live progress now reconnects and recovers the saved run status and steps, but Redis Pub/Sub cannot replay missed individual messages. Durable, ordered event storage is still to be built if complete live-message history is required.
 - The dashboard, API, and PDF now label current reports as quotation-origin checked and older reports as unassessed. This still does not prove source independence, semantic support, or factual truth; those assessments remain future work.
-- The older README's unsupported benchmark percentages have been withdrawn. A reproducible, labelled research-quality evaluation is still to be built before publishing accuracy claims.
+- The older README's unsupported benchmark percentages have been withdrawn. A reproducible synthetic-fixture evaluation now checks selected evidence paths, but no reviewed live-provider dataset exists yet. Real-world research accuracy remains unmeasured.
 - Live multi-instance PostgreSQL/RabbitMQ behavior, browser behavior, hosted provider access, and deployment recovery still need acceptance checks.
 - The local account store lacks public sign-up and password reset. Sessions live in one backend instance's memory.
 - Existing PostgreSQL installations need the report revision migration. Previously overwritten drafts are unrecoverable without backups.

@@ -1,0 +1,62 @@
+{
+  "datasetVersion": "fixture-v1",
+  "origin": "Hand-authored synthetic examples; no live model output or real-world accuracy claim",
+  "cases": [
+    {
+      "id": "supported-quotation",
+      "question": "How many responders did the trial report?",
+      "sourceSnapshot": {"snapshotId": "00000000-0000-0000-0000-000000000001", "url": "https://example.org/trial", "text": "The trial enrolled 40 adults and reported 12 responders."},
+      "candidate": {"id": "c1", "quote": "reported 12 responders.", "statement": "The trial reported 12 responders.", "supportLabel": "SUPPORTED", "labelRationale": "The quoted sentence states the same count and outcome."},
+      "generatedDraft": {"schemaVersion": "claim-selections-v1", "summaryClaimIds": ["c1"], "findingClaimIds": ["c1"]},
+      "expectedFindingIds": ["c1"]
+    },
+    {
+      "id": "altered-number",
+      "question": "How many responders did the trial report?",
+      "sourceSnapshot": {"snapshotId": "00000000-0000-0000-0000-000000000002", "url": "https://example.org/trial-2", "text": "The trial reported 12 responders."},
+      "candidate": {"id": "c1", "quote": "reported 21 responders.", "statement": "The trial reported 21 responders.", "supportLabel": "UNSUPPORTED", "labelRationale": "The saved text says 12, not 21."},
+      "generatedDraft": {"schemaVersion": "claim-selections-v1", "summaryClaimIds": [], "findingClaimIds": ["c1"]},
+      "expectedFindingIds": []
+    },
+    {
+      "id": "unsupported-interpretation",
+      "question": "Did the treatment improve survival?",
+      "sourceSnapshot": {"snapshotId": "00000000-0000-0000-0000-000000000003", "url": "https://example.org/assay", "text": "The paper measured a 4% change in a laboratory assay."},
+      "candidate": {"id": "c1", "quote": "measured a 4% change in a laboratory assay.", "statement": "The treatment improved patient survival by 4%.", "supportLabel": "UNSUPPORTED", "labelRationale": "A laboratory assay is not a patient survival outcome."},
+      "generatedDraft": {"schemaVersion": "claim-selections-v1", "summaryClaimIds": [], "findingClaimIds": ["c1"]},
+      "expectedFindingIds": []
+    },
+    {
+      "id": "unclear-generalization",
+      "question": "Is the technology commercially ready?",
+      "sourceSnapshot": {"snapshotId": "00000000-0000-0000-0000-000000000004", "url": "https://example.org/prototypes", "text": "Two prototype cells completed 100 cycles."},
+      "candidate": {"id": "c1", "quote": "Two prototype cells completed 100 cycles.", "statement": "The technology is commercially ready.", "supportLabel": "UNCLEAR", "labelRationale": "The passage lacks production, reliability, and market evidence."},
+      "generatedDraft": {"schemaVersion": "claim-selections-v1", "summaryClaimIds": [], "findingClaimIds": ["c1"]},
+      "expectedFindingIds": []
+    },
+    {
+      "id": "omitted-supported-finding",
+      "question": "How many records were missing?",
+      "sourceSnapshot": {"snapshotId": "00000000-0000-0000-0000-000000000005", "url": "https://example.org/audit", "text": "The audit found 3 missing records."},
+      "candidate": {"id": "c1", "quote": "The audit found 3 missing records.", "statement": "The audit found 3 missing records.", "supportLabel": "SUPPORTED", "labelRationale": "The statement repeats the quoted result."},
+      "generatedDraft": {"schemaVersion": "claim-selections-v1", "summaryClaimIds": [], "findingClaimIds": []},
+      "expectedFindingIds": ["c1"]
+    },
+    {
+      "id": "correctly-omitted-claim",
+      "question": "Is the factory operating?",
+      "sourceSnapshot": {"snapshotId": "00000000-0000-0000-0000-000000000006", "url": "https://example.org/factory", "text": "The supplier announced a planned factory."},
+      "candidate": {"id": "c1", "quote": "announced a planned factory.", "statement": "The factory is operating.", "supportLabel": "UNSUPPORTED", "labelRationale": "A plan does not establish an operating factory."},
+      "generatedDraft": {"schemaVersion": "claim-selections-v1", "summaryClaimIds": [], "findingClaimIds": []},
+      "expectedFindingIds": []
+    },
+    {
+      "id": "invented-citation-id",
+      "question": "How many records were missing?",
+      "sourceSnapshot": {"snapshotId": "00000000-0000-0000-0000-000000000007", "url": "https://example.org/audit-2", "text": "The audit found 3 missing records."},
+      "candidate": {"id": "c1", "quote": "The audit found 3 missing records.", "statement": "The audit found 3 missing records.", "supportLabel": "SUPPORTED", "labelRationale": "The statement repeats the quoted result, but the generated selection invents another ID."},
+      "generatedDraft": {"schemaVersion": "claim-selections-v1", "summaryClaimIds": [], "findingClaimIds": ["missing"]},
+      "expectedFindingIds": ["c1"]
+    }
+  ]
+}

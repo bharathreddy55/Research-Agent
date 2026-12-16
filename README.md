@@ -88,7 +88,7 @@ sequenceDiagram
 
 ## Research evaluation status
 
-The old 10-question table used mock model output and did not include saved source snapshots or human evidence labels. Its percentages are withdrawn; they do not measure research accuracy. The legacy benchmark test is disabled until a reproducible, labelled evaluation replaces it. See [the completion plan](Sprints.md) for the evaluation sprint.
+The old 10-question table used mock model output and did not include saved source snapshots or human evidence labels. Its percentages are withdrawn; they do not measure research accuracy. The legacy benchmark test has been removed. A versioned, reproducible [saved-fixture evaluation](evaluation/v1/README.md) exercises quotation provenance, citation structure, selection, and uncertainty wording on seven synthetic cases. These hand-authored cases do not measure real-provider accuracy. Reviewed live runs are still required before publishing an accuracy figure.
 
 ---
 

@@ -515,7 +515,7 @@ mvn clean package jacoco:report
 - **Reliability**: ≥99.9% uptime for critical services
 
 ### Business Metrics
-- **Research Quality**: Citation accuracy ≥95%, verification rate ≥80%
+- **Research Quality (proposed targets, not measured results)**: Define citation accuracy and factual-support measures on a human-reviewed live dataset before setting thresholds. The current [synthetic fixture harness](evaluation/v1/README.md) does not establish provider accuracy or a verification rate.
 - **User Adoption**: Concurrent users, repeat usage rates
 - **Operational Efficiency**: Cost per run, average processing time
 - **Market Position**: Feature completeness, unique differentiators
@@ -592,6 +592,6 @@ docker-compose -f docker-compose.prod.yml up -d
 **Documentation Generated**: ResearchAgent System Architecture and Development Guide  
 **Version**: 1.0.0-SNAPSHOT  
 **Generated**: September 20, 2026  
-**Status**: Sprint 2 In Progress (Distributed Architecture)  
+**Status**: Historical design guide; see [Sprints.md](Sprints.md) for current delivery status.
 **Primary Author**: ResearchAgent Development Team  
-**Last Updated**: $(date +%Y-%m-%d)
+**Last Updated**: 16 December 2026

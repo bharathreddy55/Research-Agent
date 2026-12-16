@@ -1,0 +1,14 @@
+{
+  "datasetVersion": "live-review-v1",
+  "applicationCommit": "FILL_FROM_GIT_REV_PARSE_HEAD",
+  "capturedAtUtc": "YYYY-MM-DDTHH:MM:SSZ",
+  "environment": "staging-or-production",
+  "providerConfiguration": {"modelProvider": "", "modelName": "", "searchProvider": "", "configurationNotes": ""},
+  "question": "",
+  "runId": "",
+  "rawArtifacts": {"run": "", "trace": "", "sources": "", "claims": "", "report": "", "evidenceManifest": ""},
+  "sourceSnapshots": [{"snapshotId": "", "sourceUrl": "", "contentHash": "", "savedTextPath": ""}],
+  "candidateLabels": [{"claimId": "", "supportLabel": "SUPPORTED|UNSUPPORTED|UNCLEAR", "rationale": "", "sourceReliabilityNotes": "", "independenceNotes": "", "reviewerId": ""}],
+  "expectedFindingIds": [],
+  "reviewStatus": "UNREVIEWED"
+}

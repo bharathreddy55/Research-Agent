@@ -20,7 +20,7 @@ The original review was based on source inspection. Comment 1 now has offline re
 | 6 | P1 | Implemented 27 October: startup recovery scanned every active run. | Runs now carry a worker/attempt ID, heartbeat, and expiry. Recovery targets expired owned leases only; final writes are fenced and cancellation stays terminal. Focused offline checks pass; PostgreSQL multi-instance behavior remains to verify. |
 | 7 | P2 | Report revisions previously updated the existing row and destroyed earlier content. | Addressed: append a new row per revision under the run lock, enforce unique `(run_id, version)`, and allow owned version-specific report and PDF reads. Deploy the existing-database migration. |
 | 8 | P2 | Implemented 16 December: event-stream errors previously looked like run completion. | The UI now separates connection and run state, retries with capped backoff, polls the stored run state, refreshes saved steps after a gap, and labels unreplayable live messages. Frontend build passes; browser and network-fault checks remain. |
-| 9 | P1 | ResearchBenchmarkEvalTest.java:57–59,115–118 uses a mock model and permits zero confidence; README.md:75–88 publishes verification percentages. | Separate demo smoke checks from research evaluation. Publish accuracy figures only with recorded inputs, outputs, evidence labels, measurement definitions, and reproducible results. |
+| 9 | P1 | Implemented 16 December: the old mock benchmark and unsupported README percentages were withdrawn. | A versioned saved-fixture harness records synthetic questions, snapshots, selections, reviewer labels, and metric definitions. It does not measure real-provider accuracy; reviewed live runs are required before publishing accuracy figures. |
 
 ## Orchestration rules
 
@@ -38,6 +38,6 @@ Comment 2 source grouping and comment 3 grounded report rendering are committed.
 - **Citation auditor (original finding, addressed at the rendering boundary):** accepted a valid reference number for any sentence. The writer now selects existing evidence IDs; application code renders only saved quotations as citations. Interpretations stay explicitly unassessed.
 - **Report history (original finding, now addressed for new revisions):** each new revision has its own row; previously overwritten drafts remain unavailable.
 - **Crash recovery (original finding, now addressed for owned runs):** a new worker used to fail another worker's healthy job. Lease expiry and attempt checks now gate recovery and final writes.
-- **Benchmark:** zero-confidence output can pass. The README's verification percentages need a reproducible measurement trail.
+- **Benchmark (original finding, now addressed for offline fixtures):** the mock pass signal and unsupported percentages are gone. Seven synthetic cases demonstrate metric behavior; real-provider accuracy remains unmeasured.
 
-Comments 1 through 8 have implementations; comment 2 now has offline acceptance. User-facing evidence labels no longer present the legacy confidence score as factual verification. The next task is **comment 9: build a reproducible research evaluation**.
+Comments 1 through 9 have implementations at the offline level; comment 9's live, human-reviewed measurement remains open. User-facing evidence labels no longer present the legacy confidence score as factual verification. The next task is **Sprint 3: durable progress replay**.

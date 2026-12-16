@@ -1,6 +1,6 @@
 # Solutions to the nine build-review comments
 
-Recommendations based on the current repository, updated 16 December 2026. Comments 1, 2, 4, 5, 6, and 7 have focused offline regression coverage. Comment 3's grounded report path is implemented; semantic support assessment remains open. Comment 8's reconnecting UI passes a frontend build; browser fault checks remain. Comment 9 still needs a reproducible evaluation. Existing authentication, ownership checks, PDF isolation, cancellation, and terminal commit ordering must be preserved. Budgeting and model pricing are outside scope.
+Recommendations based on the current repository, updated 16 December 2026. Comments 1, 2, 4, 5, 6, and 7 have focused offline regression coverage. Comment 3's grounded report path is implemented; semantic support assessment remains open. Comment 8's reconnecting UI passes a frontend build; browser fault checks remain. Comment 9 now has a reproducible synthetic-fixture evaluation; live, human-reviewed accuracy is unmeasured. Existing authentication, ownership checks, PDF isolation, cancellation, and terminal commit ordering must be preserved.
 
 ## 1. Unchecked quotations — ReaderAgent
 
@@ -96,6 +96,8 @@ Use one reconnection strategy, with capped retry behavior and jitter where manag
 **Acceptance:** a temporary network drop does not finish the run; completion during disconnection appears after reconnect; replay does not duplicate entries; expired sessions leave the authenticated view cleanly.
 
 ## 9. Mock benchmark cannot establish research accuracy — evaluation and docs
+
+**Implemented offline 16 December 2026:** removed the disabled mock benchmark, retained the withdrawal of its percentages, and added [versioned synthetic cases and scoring definitions](evaluation/v1/README.md). The harness uses production quotation, draft, and report-rendering code. Its hand-authored labels illustrate failures; they cannot establish research accuracy. The live-review template records the artifacts still needed for a human-reviewed provider run.
 
 Reclassify the current suite as a demo/pipeline smoke check and make it deterministic using fixture search/page data. Remove or clearly mark the README's numerical verification claims as unvalidated until reproducible evaluation artifacts exist.
 

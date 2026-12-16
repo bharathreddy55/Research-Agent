@@ -13,7 +13,7 @@ The original review was based on source inspection. Comment 1 now has offline re
 | Order | Priority | Finding and location | Required outcome |
 |---|---|---|---|
 | 1 | P1 | Implemented 22 October: unchecked reader quotations. | Exact/whitespace matching rejects missing quotations; saved snapshot/hash/span metadata and Claims evidence view preserve provenance. See README for policy and limits. |
-| 2 | P1 | Implemented 22 October: hostname counting as independent corroboration. | Registrable-domain, configured publisher, and copy grouping; direct quote-grounded links; unconfirmed independence shown and no automatic `VERIFIED`. Regression acceptance pending. |
+| 2 | P1 | Implemented 22 October: hostname counting as independent corroboration. | Registrable-domain, configured publisher, and copy grouping; direct quote-grounded links; unconfirmed independence shown and no automatic `VERIFIED`. Focused offline acceptance now covers subdomains, publisher groups, copied text, forged provenance, and distinct candidate families. |
 | 3 | P1 | Implemented 22 October: citation IDs alone do not establish statement support. | The model selects claim IDs only; source excerpts, citation numbers, bibliography, and an evidence manifest are application-rendered after snapshot/span validation. Candidate interpretations are explicitly unassessed. Semantic entailment remains future work. |
 | 4 | P1 | Implemented 27 October: FallbackSearchService.java manufactured a Wikipedia URL and snippet after empty results. | Empty and unavailable searches now return explicit outcomes with no guessed source. Provider attempts remain in the search trace; a fallback success after an outage is labelled partial. Eight focused regression tests pass. |
 | 5 | P1 | Implemented 27 October: RunService.java published before commit. | Run and outbox intent now commit together. A leased dispatcher requires broker confirmation and routing, retries failures, and recovers expired claims. Worker claims reject duplicate messages. Nine focused offline tests pass; PostgreSQL and live RabbitMQ verification remain. |
@@ -24,7 +24,7 @@ The original review was based on source inspection. Comment 1 now has offline re
 
 ## Orchestration rules
 
-Comment 2 source grouping and comment 3 grounded report rendering are committed, though their regression acceptance remains open. Comment 5's focused H2 and broker-double checks pass (20 tests including existing run-service and worker checks). Live PostgreSQL/RabbitMQ behavior, semantic claim support, and true source independence remain unconfirmed.
+Comment 2 source grouping and comment 3 grounded report rendering are committed. Comment 2 now has focused offline regression acceptance; comment 3's semantic support assessment remains open. Comment 5's focused H2 and broker-double checks pass (20 tests including existing run-service and worker checks). Live PostgreSQL/RabbitMQ behavior and true source independence remain unconfirmed.
 
 1. Finish evidence extraction and provenance before expanding verification, report polish, or agent count.
 2. Define acceptance cases before implementation. A successful method return, a class name, and a checked sprint box are insufficient completion evidence.
@@ -40,4 +40,4 @@ Comment 2 source grouping and comment 3 grounded report rendering are committed,
 - **Crash recovery (original finding, now addressed for owned runs):** a new worker used to fail another worker's healthy job. Lease expiry and attempt checks now gate recovery and final writes.
 - **Benchmark:** zero-confidence output can pass. The README's verification percentages need a reproducible measurement trail.
 
-Comments 1, 3, 4, 5, 6, 7, and 8 are implemented. Comment 2 has source grouping and explicit uncertainty, with regression acceptance pending. The next task is **comment 9: replace the mock benchmark's unsupported research-quality claims**.
+Comments 1 through 8 have implementations; comment 2 now has offline acceptance. User-facing evidence labels no longer present the legacy confidence score as factual verification. The next task is **comment 9: build a reproducible research evaluation**.

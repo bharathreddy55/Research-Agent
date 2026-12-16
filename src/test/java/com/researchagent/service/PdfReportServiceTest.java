@@ -55,13 +55,14 @@ class PdfReportServiceTest {
     }
 
     @Test
-    @DisplayName("Should build styled XHTML containing header meta, confidence badge, and clean body")
+    @DisplayName("PDF labels quotation checks without presenting a legacy score as factual confidence")
     void shouldBuildStyledXhtml() {
         ReportResponse report = new ReportResponse();
         report.setRunId("run-102");
         report.setTitle("AI in Drug Discovery 2026");
         report.setMarkdownContent("## Discovery Metrics\nAI accelerated target identification by **3x** [1].");
         report.setConfidenceScore(0.92);
+        report.setEvidencePolicy("quotation-report-v1");
         report.setTotalSources(6);
         report.setVerifiedClaimsCount(5);
         report.setCreatedAt(Instant.now());
@@ -69,8 +70,20 @@ class PdfReportServiceTest {
         String xhtml = pdfReportService.buildStyledXhtml(report);
 
         assertThat(xhtml).contains("AI in Drug Discovery 2026");
-        assertThat(xhtml).contains("92% Verified");
+        assertThat(xhtml).contains("Quotation origin checked; claim support and source independence unassessed");
+        assertThat(xhtml).doesNotContain("92% Verified", "Corroborated Claims:");
         assertThat(xhtml).contains("Discovery Metrics");
         assertThat(xhtml).contains("AI accelerated target identification by <strong>3x</strong>");
+    }
+
+    @Test
+    void legacyReportDoesNotInheritNewEvidenceAssurance() {
+        ReportResponse report = new ReportResponse();
+        report.setTitle("Older report");
+        report.setMarkdownContent("Saved content");
+        report.setConfidenceScore(0.99);
+        assertThat(pdfReportService.buildStyledXhtml(report))
+                .contains("Legacy report; evidence checks unavailable")
+                .doesNotContain("99% Verified");
     }
 }

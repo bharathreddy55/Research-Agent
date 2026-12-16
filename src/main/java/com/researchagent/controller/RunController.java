@@ -86,7 +86,7 @@ public class RunController {
 
     /**
      * GET /api/runs/{id}/report
-     * Returns final Markdown report, confidence score, and draft diff if revised.
+     * Returns saved Markdown, evidence assessment, and the preceding revision if present.
      */
     @GetMapping("/{id}/report")
     public ResponseEntity<ReportResponse> getReport(@PathVariable String id,
@@ -114,7 +114,7 @@ public class RunController {
 
     /**
      * GET /api/runs/{id}/claims
-     * Returns verified and unverified claims with cross-domain corroboration notes.
+     * Returns candidate claims, quotation evidence, and source-family uncertainty.
      */
     @GetMapping("/{id}/claims")
     public ResponseEntity<List<ClaimEntity>> getClaims(@PathVariable String id) {

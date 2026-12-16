@@ -6,7 +6,7 @@
 [![Tests](https://img.shields.io/badge/Tests-40%20Passing-brightgreen.svg)]()
 [![License](https://img.shields.io/badge/License-MIT-purple.svg)]()
 
-Give ResearchAgent any complex research topic; a team of **7 autonomous AI agents** plan, search, read, cross-verify, draft, critique, and audit citations to return a publication-quality cited PDF report.
+Give ResearchAgent a research topic. Its seven software stages plan, search, read, compare candidate claims, select saved evidence, review the draft, and render citations into a traceable brief and PDF. A quotation match does not establish that the interpretation is true or that sources are independent.
 
 ---
 
@@ -82,7 +82,7 @@ sequenceDiagram
 | **Prompt Injection Defense** | LLM Context | `ReaderAgent`: Wraps untrusted crawled HTML inside `<untrusted_web_content>` XML blocks with explicit system prompt boundary rules. |
 | **Mid-Run Cost Cap** | Token Tracker | `CostTracker`: Model pricing table in paise (1 INR = 100 paise). Immediately aborts LLM loop if run cost exceeds target budget (default ₹15). |
 | **Global Daily Spend Cap** | Service Level | `DailySpendCapService`: Rejects new runs if cumulative daily spend exceeds configured threshold (default ₹500 / 50,000 paise). |
-| **Citation Audit** | Post-Processing | `CitationValidator`: Audits all `[n]` inline citations against fetched sources. Strips hallucinated references and flags dead URLs as `[n†dead-source]`. |
+| **Evidence rendering** | Post-Processing | `CitationValidator` renders source quotations and citations from saved snapshots. It checks quotation origin, not factual support. The older citation sanitizer remains a structural compatibility helper. |
 
 ---
 
@@ -157,6 +157,8 @@ The policy records the final fetched URL/hostname, registrable domain, optional 
 Optionally set `EVIDENCE_PUBLISHER_GROUPS_JSON` to an operator-maintained JSON map, e.g. `{"example.org":"publisher-a","example.net":"publisher-a"}`. Keys must be canonical registrable domains and values nonempty group IDs up to 128 characters. Entries group related publishers; different IDs do **not** certify independence. The default is an empty map. Ownership data is never inferred from a model response.
 
 Verifier links must reference real, quote-grounded claims from validated snapshots. Malformed fields, out-of-range/self links, missing provenance, and conflicting support links are rejected or excluded. Candidate hosts and evidence-group counts remain inspectable in the Claims tab; proposed contradictions are retained. Multiple candidate groups remain `UNVERIFIED` with `INDEPENDENCE_UNCONFIRMED`: distinct sites/text alone cannot establish separate editorial ownership or separate underlying research. Automatic promotion to `VERIFIED` is disabled until a separate trustworthy support/independence assessment exists. Unverified findings remain available to the writer with those limits.
+
+The web API now returns `evidenceAssessment` for reports (`QUOTATION_ORIGIN_ONLY` or `LEGACY_UNASSESSED`) and `assessmentStatus` for claims (`QUOTATION_ORIGIN_ONLY`, `LEGACY_UNASSESSED`, or `POSSIBLE_CONFLICT`). Historical `confidenceScore`, claim counts, and raw claim `status` stay in the database for compatibility but are not emitted as factual-quality verdicts by these endpoints. The dashboard and PDF display the assessment text instead of a “% Verified” badge. Older saved reports are labelled unassessed because their original evidence checks cannot be inferred after the fact.
 
 Restart the backend to add the nullable provenance/independence columns through the existing schema-update configuration. Historical rows have no inferred independence assessment. Backend compilation and frontend production build are checked separately from regression, browser, provider, and deployment acceptance.
 

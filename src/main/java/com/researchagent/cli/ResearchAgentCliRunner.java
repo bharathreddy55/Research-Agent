@@ -97,10 +97,10 @@ public class ResearchAgentCliRunner implements CommandLineRunner, Callable<Integ
         System.out.println("\n" + "=".repeat(80));
         if (run.getStatus() == RunStatus.COMPLETED && run.getReport() != null) {
             System.out.println(" 🎉 RESEARCH RUN COMPLETED SUCCESSFULLY!");
-            System.out.printf(" Total Cost: ₹%.2f (%d paise) | Verified Claims: %d | Total Sources: %d%n",
+            System.out.printf(" Total Cost: ₹%.2f (%d paise) | Sources Found: %d%n",
                     run.getCostPaise() / 100.0, run.getCostPaise(),
-                    run.getReport().getVerifiedClaimsCount(), run.getReport().getTotalSources());
-            System.out.println(" Confidence Rating: " + String.format("%.1f%%", run.getReport().getConfidenceScore() * 100));
+                    run.getReport().getTotalSources());
+            System.out.println(" Evidence: quotation origin checked; claim support and source independence unassessed.");
             System.out.println("=".repeat(80));
 
             System.out.println("\n### EXECUTIVE SUMMARY");

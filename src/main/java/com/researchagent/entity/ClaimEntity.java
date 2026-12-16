@@ -1,5 +1,6 @@
 package com.researchagent.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -108,8 +109,18 @@ public class ClaimEntity {
     public String getSourceDomain() { return sourceDomain; }
     public void setSourceDomain(String sourceDomain) { this.sourceDomain = sourceDomain; }
 
+    /** Stored legacy status is not an evidence-quality verdict for API clients. */
+    @JsonIgnore
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
+    public String getAssessmentStatus() {
+        if ("CONTRADICTION".equals(status)) return "POSSIBLE_CONFLICT";
+        boolean recordedQuoteCheck = ("EXACT".equals(quoteMatchStatus) || "WHITESPACE_NORMALIZED".equals(quoteMatchStatus))
+                && "literal-whitespace-v1".equals(quoteNormalizationVersion)
+                && evidenceSnapshotId != null && evidenceContentHash != null && sourceUrl != null
+                && quoteStart != null && quoteEnd != null && quoteStart >= 0 && quoteEnd > quoteStart;
+        return recordedQuoteCheck ? "QUOTATION_ORIGIN_ONLY" : "LEGACY_UNASSESSED";
+    }
 
     public String getSupportingDomains() { return supportingDomains; }
     public void setSupportingDomains(String supportingDomains) { this.supportingDomains = supportingDomains; }

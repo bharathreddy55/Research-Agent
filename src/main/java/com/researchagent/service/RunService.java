@@ -198,7 +198,7 @@ public class RunService {
     }
 
     /**
-     * Retrieves extracted and verified claims.
+     * Retrieves candidate claims and saved evidence for an owned run.
      */
     @Transactional(readOnly = true)
     public List<ClaimEntity> getClaims(String runId) {

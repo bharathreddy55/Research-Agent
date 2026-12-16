@@ -25,10 +25,10 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 
 /**
- * Sprint 4: Publication-Quality Styled PDF Export Engine.
+ * Styled PDF export of saved research evidence.
  *
- * <p>Converts verified research Markdown reports into styled XHTML and renders
- * crisp PDF documents with cover headers, confidence badges, executive summary
+ * <p>Converts saved research Markdown reports into styled XHTML and renders
+ * PDF documents with cover headers, an evidence-status label, executive summary
  * callout boxes, and formatted citations bibliographies using Flexmark and OpenHTMLtoPDF.</p>
  */
 @Service
@@ -120,8 +120,9 @@ public class PdfReportService {
                 ? DateTimeFormatter.ofPattern("MMMM d, yyyy").withZone(ZoneId.systemDefault()).format(report.getCreatedAt())
                 : "Recent";
 
-        int confidencePct = (int) Math.round(report.getConfidenceScore() * 100);
-        String confidenceClass = confidencePct >= 75 ? "badge-high" : (confidencePct >= 50 ? "badge-med" : "badge-low");
+        String evidenceLabel = "QUOTATION_ORIGIN_ONLY".equals(report.getEvidenceAssessment())
+                ? "Quotation origin checked; claim support and source independence unassessed"
+                : "Legacy report; evidence checks unavailable";
 
         return """
                 <?xml version="1.0" encoding="UTF-8"?>
@@ -184,9 +185,7 @@ public class PdfReportService {
                             font-weight: bold;
                             font-size: 8pt;
                         }
-                        .badge-high { background-color: #dcfce7; color: #15803d; border: 1px solid #86efac; }
-                        .badge-med  { background-color: #fef9c3; color: #a16207; border: 1px solid #fde047; }
-                        .badge-low  { background-color: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; }
+                        .badge-evidence { background-color: #e0f2fe; color: #075985; border: 1px solid #7dd3fc; }
                         h2 {
                             font-size: 13pt;
                             color: #1e3a8a;
@@ -247,9 +246,8 @@ public class PdfReportService {
                         <h1 class="report-title">%s</h1>
                         <div class="meta-bar">
                             <strong>Date:</strong> %s &#160;|&#160;
-                            <strong>Sources Analyzed:</strong> %d &#160;|&#160;
-                            <strong>Corroborated Claims:</strong> %d &#160;|&#160;
-                            <strong>Confidence:</strong> <span class="badge %s">%d%% Verified</span>
+                            <strong>Sources Found:</strong> %d &#160;|&#160;
+                            <strong>Evidence:</strong> <span class="badge badge-evidence">%s</span>
                         </div>
                     </div>
 
@@ -263,9 +261,7 @@ public class PdfReportService {
                 escapeXml(report.getTitle() != null ? report.getTitle() : "Research Brief"),
                 escapeXml(dateStr),
                 report.getTotalSources(),
-                report.getVerifiedClaimsCount(),
-                confidenceClass,
-                confidencePct,
+                escapeXml(evidenceLabel),
                 cleanBodyXml
         );
     }

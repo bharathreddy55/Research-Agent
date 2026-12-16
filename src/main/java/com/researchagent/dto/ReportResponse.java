@@ -1,5 +1,6 @@
 package com.researchagent.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.time.Instant;
 
 public class ReportResponse {
@@ -9,6 +10,9 @@ public class ReportResponse {
     private String revisionState;
     public String getEvidencePolicy() { return evidencePolicy; }
     public void setEvidencePolicy(String value) { evidencePolicy = value; }
+    public String getEvidenceAssessment() {
+        return "quotation-report-v1".equals(evidencePolicy) ? "QUOTATION_ORIGIN_ONLY" : "LEGACY_UNASSESSED";
+    }
     public String getEvidenceManifestJson() { return evidenceManifestJson; }
     public void setEvidenceManifestJson(String value) { evidenceManifestJson = value; }
     public String getReportDraftJson() { return reportDraftJson; }
@@ -52,15 +56,19 @@ public class ReportResponse {
     public int getVersion() { return version; }
     public void setVersion(int version) { this.version = version; }
 
+    /** Historical metric, not a factual-confidence measure. Retained for persistence compatibility. */
+    @JsonIgnore
     public double getConfidenceScore() { return confidenceScore; }
     public void setConfidenceScore(double confidenceScore) { this.confidenceScore = confidenceScore; }
 
     public int getTotalSources() { return totalSources; }
     public void setTotalSources(int totalSources) { this.totalSources = totalSources; }
 
+    @JsonIgnore
     public int getVerifiedClaimsCount() { return verifiedClaimsCount; }
     public void setVerifiedClaimsCount(int verifiedClaimsCount) { this.verifiedClaimsCount = verifiedClaimsCount; }
 
+    @JsonIgnore
     public int getUnverifiedClaimsCount() { return unverifiedClaimsCount; }
     public void setUnverifiedClaimsCount(int unverifiedClaimsCount) { this.unverifiedClaimsCount = unverifiedClaimsCount; }
 

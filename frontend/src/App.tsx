@@ -19,7 +19,6 @@ interface RunResponse {
   startedAt?: string;
   finishedAt?: string;
   failureReason?: string;
-  confidenceScore?: number;
 }
 
 interface StepResponse {
@@ -61,7 +60,7 @@ interface ClaimEntity {
   statement: string;
   exactQuote?: string;
   sourceDomain?: string;
-  status: string;
+  assessmentStatus: 'QUOTATION_ORIGIN_ONLY' | 'LEGACY_UNASSESSED' | 'POSSIBLE_CONFLICT';
   supportingDomains?: string;
   contradictionNotes?: string;
   evidenceSnapshotId?: string;
@@ -101,10 +100,8 @@ interface ReportResponse {
   markdownContent: string;
   pdfPath?: string;
   version: number;
-  confidenceScore: number;
+  evidenceAssessment: 'QUOTATION_ORIGIN_ONLY' | 'LEGACY_UNASSESSED';
   totalSources: number;
-  verifiedClaimsCount: number;
-  unverifiedClaimsCount: number;
   previousDraftContent?: string;
   createdAt: string;
 }
@@ -781,7 +778,7 @@ function Dashboard() {
                   className={`tab-btn px-4 py-2 text-sm font-medium text-text-muted hover:bg-bg-card-hover hover:text-primary rounded-lg transition-colors duration-200 ${activeTab === 'claims' ? 'bg-bg-card-hover text-primary' : ''}`}
                   onClick={() => setActiveTab('claims')}
                 >
-                  ⚖️ Verified Claims ({claims.length})
+                  ⚖️ Claims & Evidence ({claims.length})
                 </button>
               </div>
 
@@ -791,16 +788,18 @@ function Dashboard() {
                   {report ? (
                     <div className="space-y-6">
                       <div className="report-toolbar flex items-center justify-between">
-                        <div className="confidence-pill px-4 py-2 bg-accent-green/20 text-accent-green font-medium rounded-full">
-                          Confidence Score: <strong className="font-bold">{(report.confidenceScore * 100).toFixed(0)}% Verified</strong>
+                        <div className="px-4 py-2 bg-sky-500/10 text-text-main text-sm rounded-lg">
+                          {report.evidenceAssessment === 'QUOTATION_ORIGIN_ONLY'
+                            ? 'Quotation origin checked. Claim support and source independence are unassessed.'
+                            : 'Legacy report: evidence checks are unavailable.'}
                         </div>
 
-                        {report.version > 1 && (
+                        {report.previousDraftContent && (
                           <button
                             className="toggle-diff-btn px-4 py-2 text-sm font-medium bg-bg-primary border border-border-color rounded-lg hover:bg-bg-card-hover transition-colors duration-200"
                             onClick={() => setShowDraftDiff(!showDraftDiff)}
                           >
-                            {showDraftDiff ? 'Show Final Version' : `Draft Diff (v${report.version} vs v1)`}
+                            {showDraftDiff ? 'Show current version' : 'View previous saved revision'}
                           </button>
                         )}
 
@@ -810,13 +809,13 @@ function Dashboard() {
                           rel="noreferrer"
                           className="pdf-dl-btn px-5 py-2 bg-primary text-white font-medium rounded-lg hover:bg-primary-hover transition-colors duration-200"
                         >
-                          📥 Download Publication PDF
+                          📥 Download PDF
                         </a>
                       </div>
 
                       {showDraftDiff && report.previousDraftContent ? (
                         <div className="draft-diff-container bg-bg-primary border border-border-color rounded-lg p-4">
-                          <h3 className="text-lg font-semibold text-text-h mb-3">Initial Draft (v1) Comparison</h3>
+                          <h3 className="text-lg font-semibold text-text-h mb-3">Previous saved revision</h3>
                           <pre className="markdown-pre w-full bg-bg-card-hover p-3 rounded text-sm font-mono text-text-main overflow-auto">{report.previousDraftContent}</pre>
                         </div>
                       ) : (
@@ -886,19 +885,19 @@ function Dashboard() {
                 </div>
               )}
 
-              {/* Tab 4: Claims Corroboration */}
+              {/* Tab 4: Candidate claims and saved evidence */}
               {activeTab === 'claims' && (
                 <div className="tab-content">
                   <div className="claims-list flex flex-col gap-3">
                     {claims.map((c) => (
-                      <div key={c.id} className={`claim-card p-4 bg-bg-primary rounded-lg border-l-4 ${c.status.toLowerCase() === 'verified' ? 'border-accent-green' : c.status.toLowerCase() === 'unverified' ? 'border-accent-amber' : 'border-accent-red'}`}>
+                      <div key={c.id} className={`claim-card p-4 bg-bg-primary rounded-lg border-l-4 ${c.assessmentStatus === 'POSSIBLE_CONFLICT' ? 'border-accent-red' : 'border-accent-amber'}`}>
                         <div className="claim-header flex items-start gap-3 mb-2">
-                          <span className={`claim-badge px-2 py-1 text-xs font-medium rounded ${c.status.toLowerCase() === 'verified' ? 'bg-accent-green/20 text-accent-green' : c.status.toLowerCase() === 'unverified' ? 'bg-accent-amber/20 text-accent-amber' : 'bg-accent-red/20 text-accent-red'}`}>
-                            {c.status}
+                          <span className={`claim-badge px-2 py-1 text-xs font-medium rounded ${c.assessmentStatus === 'POSSIBLE_CONFLICT' ? 'bg-accent-red/20 text-accent-red' : 'bg-accent-amber/20 text-accent-amber'}`}>
+                            {c.assessmentStatus === 'POSSIBLE_CONFLICT' ? 'Possible conflict' : c.assessmentStatus === 'QUOTATION_ORIGIN_ONLY' ? 'Quotation check recorded' : 'Legacy claim'}
                           </span>
                           {c.sourceDomain && <span className="claim-domain text-xs font-medium text-text-muted">Domain: {c.sourceDomain}</span>}
                         </div>
-                        <p className="claim-statement text-xs font-medium text-text-main">{c.statement}</p>
+                        <p className="claim-statement text-xs font-medium text-text-main">Candidate interpretation: {c.statement}</p>
                         {c.exactQuote && (
                           <blockquote className="claim-quote mt-2 pl-4 border-l-2 border-accent-amber italic text-xs text-text-muted">
                             "{c.exactQuote}"
@@ -910,6 +909,7 @@ function Dashboard() {
                           </div>
                         )}
                         <QuoteEvidenceView claim={c} sources={sources} />
+                        <p className="mt-2 text-xs text-text-muted">A matching quotation identifies source text; it does not prove this interpretation or the source's reliability.</p>
                         <p className="mt-2 text-xs text-text-muted">
                           {c.independenceStatus ? `Evidence groups: ${c.evidenceFamilyCount ?? 0}. ${c.independenceNotes ?? 'Independence unconfirmed.'}` : 'Source independence has not been assessed for this older claim.'}
                         </p>

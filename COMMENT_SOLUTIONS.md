@@ -1,6 +1,6 @@
 # Solutions to the nine build-review comments
 
-Recommendations based on the current repository, updated 27 October 2026. Comments 1, 4, 5, and 6 have focused regression coverage. Comment 2's source grouping is implemented with regression acceptance pending. Comment 3's grounded report path is implemented; semantic support assessment remains open. Comments 7–9 remain a plan. Existing authentication, ownership checks, PDF isolation, cancellation, and terminal commit ordering must be preserved. Budgeting and model pricing are outside scope.
+Recommendations based on the current repository, updated 16 December 2026. Comments 1, 2, 4, 5, 6, and 7 have focused offline regression coverage. Comment 3's grounded report path is implemented; semantic support assessment remains open. Comment 8's reconnecting UI passes a frontend build; browser fault checks remain. Comment 9 still needs a reproducible evaluation. Existing authentication, ownership checks, PDF isolation, cancellation, and terminal commit ordering must be preserved. Budgeting and model pricing are outside scope.
 
 ## 1. Unchecked quotations — ReaderAgent
 
@@ -17,13 +17,13 @@ Quote matching establishes provenance. It does not establish that the quote supp
 
 ## 2. Hostnames mistaken for independent evidence — VerifierAgent
 
-**Implementation present; regression acceptance pending:** `source-families-v1` uses Guava PSL boundaries, optional operator publisher groups, normalized duplicate text, and five-word-shingle overlap. Final URL and computed source metadata are persisted. Verifier links must reference quote-grounded snapshots; strict field/index checks and direct support edges replace recursive hostname merging. Proposed conflicts override support edges. Claims retain candidate family counts and uncertainty labels; different hosts never automatically award VERIFIED. The Claims view and writer instructions expose these limits. Positive independence confirmation is deliberately unavailable without a trustworthy separate assessment. Copy detection remains heuristic and shared ownership/study origin can be unknown. Prior verifier tests expecting hostname-only VERIFIED require replacement after test authorization.
+**Implemented with focused offline acceptance 16 December 2026:** `source-families-v1` uses Guava PSL boundaries, optional operator publisher groups, normalized duplicate text, and five-word-shingle overlap. Final URL and computed source metadata are persisted. Verifier links must reference quote-grounded snapshots; strict field/index checks and direct support edges replace recursive hostname merging. Proposed conflicts override support edges. Claims retain candidate family counts and uncertainty labels; different hosts never automatically award VERIFIED. Tests cover subdomains, shared publishers, copied text, forged quotation provenance, and distinct candidate families that remain unverified. The dashboard, API, CLI, and PDF now label quotation provenance without displaying the legacy confidence score as research quality. Positive independence confirmation is deliberately unavailable without a trustworthy separate assessment. Copy detection remains heuristic and shared ownership/study origin can be unknown.
 
 Add source provenance fields: hostname, registrable domain, publisher group when known, content hash, and evidence-family ID. Use a maintained Public Suffix List implementation to determine registrable domains; splitting on the final two labels fails for domains under suffixes such as `co.uk`. The [Public Suffix List documentation](https://publicsuffix.org/learn/) explains these boundaries.
 
 Group exact copies by content hash and detect near-duplicate or syndicated evidence. Count one evidence family once, even when copied across hosts. Treat the model's clusters as proposals and validate referenced claim IDs, source spans, contradictions, and provenance in application code. Domain normalization alone does not prove publisher or editorial independence. Label uncertain independence explicitly instead of automatically awarding VERIFIED.
 
-**Acceptance:** subdomains and copied articles do not manufacture corroboration; two independently produced sources can support the same assertion; contradictory evidence remains visible.
+**Acceptance:** subdomains and copied articles do not manufacture corroboration; distinct candidate families remain unverified pending a separate support/independence assessment; proposed conflicts remain visible.
 
 ## 3. Citation IDs mistaken for factual support — CitationValidator / WriterAgent
 

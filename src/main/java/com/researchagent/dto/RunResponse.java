@@ -1,5 +1,7 @@
 package com.researchagent.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import java.time.Instant;
 
 public class RunResponse {
@@ -55,6 +57,8 @@ public class RunResponse {
     public String getFailureReason() { return failureReason; }
     public void setFailureReason(String failureReason) { this.failureReason = failureReason; }
 
+    /** Historical metric, not a factual-confidence measure. */
+    @JsonIgnore
     public Double getConfidenceScore() { return confidenceScore; }
     public void setConfidenceScore(Double confidenceScore) { this.confidenceScore = confidenceScore; }
 }

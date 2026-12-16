@@ -178,8 +178,8 @@ public class ResearchOrchestrator {
             List<Claim> unverifiedClaims = verifierResult.getUnverifiedClaims();
             List<Claim> contradictoryClaims = verifierResult.getContradictoryClaims();
             emitEvent(listener, runId, RunStatus.VERIFYING, AgentType.VERIFIER,
-                    String.format("Verifier: %d verified claims, %d unverified claims (independence unconfirmed), %d proposed contradictions",
-                            verifiedClaims.size(), unverifiedClaims.size(), contradictoryClaims.size()), budgetState);
+                    String.format("Verifier: %d candidate claims with support/independence unassessed, %d proposed contradictions",
+                            unverifiedClaims.size(), contradictoryClaims.size()), budgetState);
 
             // ==========================================
             // Step 5: WRITER

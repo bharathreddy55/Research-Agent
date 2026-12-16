@@ -167,10 +167,10 @@ class CancellationPersistenceTest {
     @Test
     void cancelledRunKeepsStatusAndInFlightUsageWithoutSavingAReport() {
         String id = create();
-        assertThat(persistence.tryStartRun(id)).isTrue();
+        String attemptId = persistence.claimRun(id, "test-worker").orElseThrow();
         assertThat(persistence.tryStartRun(id)).isFalse();
         cancel(id);
-        assertThat(persistence.persistRunResult(id, completed(id))).isEqualTo(RunStatus.CANCELLED);
+        assertThat(persistence.persistRunResult(id, attemptId, completed(id))).isEqualTo(RunStatus.CANCELLED);
         persistence.updateRunStatus(id, RunStatus.COMPLETED);
         persistence.updateRunStatus(id, RunStatus.RUNNING);
         persistence.failRun(id, "late provider failure");
@@ -189,7 +189,7 @@ class CancellationPersistenceTest {
     void completionAndCancellationRaceRespectTheFirstCommittedTerminalState() throws Exception {
         for (boolean cancelFirst : new boolean[]{true, false}) {
             String id = create();
-            assertThat(persistence.tryStartRun(id)).isTrue();
+            String attemptId = persistence.claimRun(id, "test-worker").orElseThrow();
             CountDownLatch locked = new CountDownLatch(1);
             CountDownLatch release = new CountDownLatch(1);
             CountDownLatch secondStarted = new CountDownLatch(1);
@@ -203,7 +203,7 @@ class CancellationPersistenceTest {
                             locked.countDown();
                             try { if (!release.await(5, TimeUnit.SECONDS)) throw new AssertionError("Race release timed out"); }
                             catch (InterruptedException ex) { throw new AssertionError(ex); }
-                            if (cancelFirst) api.cancelRun(id); else persistence.persistRunResult(id, completed(id));
+                            if (cancelFirst) api.cancelRun(id); else persistence.persistRunResult(id, attemptId, completed(id));
                         });
                     } finally { SecurityContextHolder.clearContext(); }
                 });
@@ -212,7 +212,7 @@ class CancellationPersistenceTest {
                     authenticate();
                     try {
                         secondStarted.countDown();
-                        if (cancelFirst) persistence.persistRunResult(id, completed(id)); else cancel(id);
+                        if (cancelFirst) persistence.persistRunResult(id, attemptId, completed(id)); else cancel(id);
                     } finally { SecurityContextHolder.clearContext(); }
                 });
                 assertThat(secondStarted.await(5, TimeUnit.SECONDS)).isTrue();

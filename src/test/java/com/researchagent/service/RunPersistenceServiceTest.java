@@ -17,6 +17,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -163,7 +164,7 @@ class RunPersistenceServiceTest {
     }
 
     @Test
-    @DisplayName("saveReport should create version 1 and increment version on subsequent saves")
+    @DisplayName("saveReport appends immutable revisions and preserves earlier content")
     void shouldSaveReportWithVersioning() {
         ResearchReport report = ResearchReport.builder()
                 .query("Solid state batteries")
@@ -175,21 +176,50 @@ class RunPersistenceServiceTest {
                 .unverifiedClaimsCount(1)
                 .build();
 
-        // 1. First save -> version 1
+        RunEntity run = new RunEntity();
+        run.setId("run-1");
+        run.setStatus(RunStatus.RUNNING.name());
+        when(runRepository.findByIdForUpdate("run-1")).thenReturn(Optional.of(run));
         when(reportRepository.findTopByRunIdOrderByVersionDesc("run-1")).thenReturn(Optional.empty());
         persistenceService.saveReport("run-1", report);
 
         ArgumentCaptor<ReportEntity> captor1 = ArgumentCaptor.forClass(ReportEntity.class);
         verify(reportRepository).save(captor1.capture());
         assertThat(captor1.getValue().getVersion()).isEqualTo(1);
+        String firstId = captor1.getValue().getId();
+        Instant firstCreatedAt = captor1.getValue().getCreatedAt();
 
-        // 2. Second save (reflection pass revision) -> version 2
         ReportEntity v1Entity = captor1.getValue();
         when(reportRepository.findTopByRunIdOrderByVersionDesc("run-1")).thenReturn(Optional.of(v1Entity));
-        persistenceService.saveReport("run-1", report);
+        ResearchReport revised = ResearchReport.builder()
+                .query("Solid state batteries")
+                .title("Revised brief")
+                .markdownContent("# Revised with new evidence [2]")
+                .build();
+        persistenceService.saveReport("run-1", revised);
 
         ArgumentCaptor<ReportEntity> captor2 = ArgumentCaptor.forClass(ReportEntity.class);
         verify(reportRepository, times(2)).save(captor2.capture());
-        assertThat(captor2.getValue().getVersion()).isEqualTo(2);
+        ReportEntity v2 = captor2.getValue();
+        assertThat(v2.getVersion()).isEqualTo(2);
+        assertThat(v2.getId()).isNotEqualTo(firstId);
+        assertThat(v2.getCreatedAt()).isNotNull();
+        assertThat(v2.getMarkdownContent()).isEqualTo("# Revised with new evidence [2]");
+        assertThat(v1Entity.getVersion()).isEqualTo(1);
+        assertThat(v1Entity.getCreatedAt()).isEqualTo(firstCreatedAt);
+        assertThat(v1Entity.getMarkdownContent()).isEqualTo("# Solid State Batteries Report [1]");
+    }
+
+    @Test
+    void cancelledRunCannotAppendReport() {
+        RunEntity run = new RunEntity();
+        run.setId("run-1");
+        run.setStatus(RunStatus.CANCELLED.name());
+        when(runRepository.findByIdForUpdate("run-1")).thenReturn(Optional.of(run));
+        ResearchReport report = ResearchReport.builder().markdownContent("# Should not save").build();
+
+        assertThatThrownBy(() -> persistenceService.saveReport("run-1", report))
+                .isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(reportRepository);
     }
 }

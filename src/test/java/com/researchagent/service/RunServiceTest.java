@@ -47,6 +47,10 @@ class RunServiceTest {
         @Override public Optional<RunEntity> findById(String id) { return Optional.ofNullable(store.get(id)); }
         @Override public Optional<RunEntity> findByIdForUpdate(String id) { return findById(id); }
         @Override public Optional<String> findStatusById(String id) { return findById(id).map(RunEntity::getStatus); }
+        @Override public Instant databaseNow() { return Instant.now(); }
+        @Override public boolean hasActiveLease(String id, String attemptId) { return false; }
+        @Override public List<String> findExpiredWorkerRunIds(Pageable page) { return List.of(); }
+        @Override public int failIfLeaseExpired(String id, String attemptId, String reason, Instant finishedAt) { return 0; }
         @Override public int failIfActive(String id, String reason, Instant finishedAt) {
             RunEntity run = store.get(id);
             if (run == null || List.of("CANCELLED", "COMPLETED", "FAILED").contains(run.getStatus())) return 0;
@@ -361,6 +365,32 @@ class RunServiceTest {
         assertThat(report.getVersion()).isEqualTo(2);
         assertThat(report.getMarkdownContent()).contains("Revised Report Content");
         assertThat(report.getPreviousDraftContent()).contains("Initial Draft Content");
+    }
+
+    @Test
+    void versionReadsUseImmediatePredecessorAndPreserveLegacyGaps() {
+        RunEntity ownedRun = new RunEntity();
+        ownedRun.setId("run-history"); ownedRun.setUserId("user-1");
+        fakeRunRepo.store.put("run-history", ownedRun);
+        ReportEntity v3 = reportRevision("run-history", 3, "# Third");
+        ReportEntity v2 = reportRevision("run-history", 2, "# Second");
+        fakeReportRepo.seed("run-history", List.of(v3, v2));
+
+        assertThat(runService.getReport("run-history").getPreviousDraftContent()).isEqualTo("# Second");
+        assertThat(runService.getReport("run-history", 2).getMarkdownContent()).isEqualTo("# Second");
+        assertThat(runService.getReport("run-history", 2).getPreviousDraftContent()).isNull();
+        assertThatThrownBy(() -> runService.getReport("run-history", 1))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
+        assertThatThrownBy(() -> runService.getReport("run-history", 0))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+    }
+
+    private static ReportEntity reportRevision(String runId, int version, String content) {
+        ReportEntity report = new ReportEntity();
+        report.setId("rep-v" + version); report.setRunId(runId);
+        report.setQuery("Q"); report.setVersion(version);
+        report.setMarkdownContent(content); report.setCreatedAt(Instant.now());
+        return report;
     }
 
     @Test

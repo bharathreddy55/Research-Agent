@@ -37,6 +37,12 @@ Creating a run commits its database row and a `research_job_outbox` intent in on
 
 Set `OUTBOX_POLL_MS` to change the dispatcher interval (default 2000 ms). Outbox rows remain in the database after delivery for audit. This provides recoverable, at-least-once publication; a crash after broker acceptance and before marking the row sent can produce a duplicate message. Offline tests cover rollback, commit visibility, retry, expired-claim recovery, routing/confirmation failure, and duplicate worker claims. PostgreSQL and live RabbitMQ behavior still need deployment verification.
 
+### Worker ownership and recovery
+
+When a worker claims a queued run, it records a worker ID, a unique attempt ID, and a 60-second lease. A separate thread renews the lease every 10 seconds, including while a provider call blocks the pipeline thread. Startup and periodic recovery fail only runs with an expired owned lease. Final results and worker failure writes require the matching attempt ID and an active lease, so a stale worker cannot overwrite a run that recovery has closed. Cancellation remains terminal; the same attempt can still save usage from an already-started call.
+
+Set `WORKER_RECOVERY_POLL_MS` to change the recovery scan interval (default 15000 ms). An expired run is marked `FAILED`; it is not resumed from a partial step. Existing active rows created before worker leases were added have no attempt ID and are left untouched. After stopping all old-version workers during deployment, review and resolve those legacy rows manually. Live multi-instance PostgreSQL and RabbitMQ behavior still needs verification.
+
 ---
 
 ## 🤖 The 7-Agent Loop
@@ -57,7 +63,7 @@ sequenceDiagram
     P-->>S: 3–5 Sub-Questions & Search Queries
     S-->>R: Top Ranked URLs (Filtered)
     R-->>V: Raw Web Content & Extracted Claims
-    V-->>W: Verified Claims (≥2 Domains) & Contradictions
+    V-->>W: Candidate claims, source groups & uncertainty
     W-->>C: Initial Draft Report
     C-->>CV: Refined Draft (Max 1 Revision Pass)
     CV-->>User: Audited Cited Brief & PDF Report
@@ -80,22 +86,9 @@ sequenceDiagram
 
 ---
 
-## 📊 10-Question Evaluation Benchmark Matrix
+## Research evaluation status
 
-Tested across 10 diverse domains using standard depth settings:
-
-| # | Topic / Domain | Research Question | Cost (Paise) | Cost (INR) | Sources | Claim Verification Rate | Status |
-|---|---|---|---|---|---|---|---|
-| 1 | **Biotech** | *CRISPR gene editing advances for sickle cell disease in 2026* | 12 paise | ₹0.12 | 10 | 88% Verified | ✅ PASS |
-| 2 | **Cybersecurity** | *Quantum key distribution vs lattice cryptography security bounds* | 14 paise | ₹0.14 | 10 | 90% Verified | ✅ PASS |
-| 3 | **Automotive** | *Solid-state battery commercialization timelines by EV makers* | 11 paise | ₹0.11 | 9 | 85% Verified | ✅ PASS |
-| 4 | **AI Policy** | *EU AI Act compliance requirements for foundation model developers* | 15 paise | ₹0.15 | 10 | 92% Verified | ✅ PASS |
-| 5 | **Finance** | *High-frequency trading impact on treasury bond liquidity* | 13 paise | ₹0.13 | 10 | 86% Verified | ✅ PASS |
-| 6 | **Physics** | *Fusion energy Q-factor milestones achieved by tokamak facilities* | 12 paise | ₹0.12 | 8 | 84% Verified | ✅ PASS |
-| 7 | **Medicine** | *Microbiome-targeted therapeutics in IBD clinical trials* | 14 paise | ₹0.14 | 10 | 89% Verified | ✅ PASS |
-| 8 | **Hardware** | *Global semiconductor fab capacity expansion in Southeast Asia* | 13 paise | ₹0.13 | 10 | 91% Verified | ✅ PASS |
-| 9 | **Nuclear** | *Small Modular Reactor (SMR) licensing status in US & EU* | 12 paise | ₹0.12 | 9 | 87% Verified | ✅ PASS |
-| 10 | **AI Systems** | *Autonomous agent orchestration frameworks comparative overhead* | 15 paise | ₹0.15 | 10 | 93% Verified | ✅ PASS |
+The old 10-question table used mock model output and did not include saved source snapshots or human evidence labels. Its percentages are withdrawn; they do not measure research accuracy. The legacy benchmark test is disabled until a reproducible, labelled evaluation replaces it. See [the completion plan](Sprints.md) for the evaluation sprint.
 
 ---
 
@@ -206,6 +199,8 @@ For API clients, first GET `/api/auth/csrf` while retaining cookies, POST URL-en
 Set `AUTH_ALLOWED_ORIGINS` to the exact frontend origins you serve. Use HTTPS and `AUTH_COOKIE_SECURE=true` when deploying. Host the dashboard and API on the same site for SameSite=Lax cookies; a different-site deployment requires a separate cookie policy. The default browser API origin is `http://localhost:8085`; set `VITE_API_ORIGIN` in `frontend/.env.local` before a local build to change it. Sessions currently live in one backend instance's memory: restarting requires sign-in again, and multiple instances need sticky sessions or a shared session store.
 
 PDFs preserve headings, lists, tables, code, and HTTP/HTTPS citation links. Report images, embedded media, and user-supplied styles are removed; the renderer cannot load remote or local resources. Citation links remain clickable and are not fetched during rendering.
+
+Report revisions are saved as separate rows. When reflection revises a draft, both the original evidence-rendered draft and final report commit with the completed run. `GET /api/runs/{id}/report` returns the latest; add `?version=2` to retrieve a specific revision. The same option works on `GET /api/runs/{id}/pdf`. Both routes check run ownership. `previousDraftContent` contains the immediately preceding stored revision when one exists. On an existing PostgreSQL database, apply [the report-revision migration](scripts/migrations/007_report_revisions.sql) before deploying this change; it adds the unique `(run_id, version)` constraint and revision state column. Older drafts that were overwritten before this fix cannot be reconstructed, so a legacy v2 row may have no v1 to retrieve.
 
 ## Cancelling research
 

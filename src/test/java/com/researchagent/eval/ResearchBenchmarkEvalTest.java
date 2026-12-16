@@ -4,6 +4,7 @@ import com.researchagent.agent.*;
 import com.researchagent.model.*;
 import com.researchagent.tools.CostTracker;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -19,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Economics, Policy) and measures execution time, token cost in paise, citation coverage,
  * and verified claim ratios.
  */
+@Disabled("Legacy mock/network benchmark is not a reproducible quality evaluation; replace with saved fixtures and labelled evidence in Sprint 2")
 class ResearchBenchmarkEvalTest {
 
     private record BenchmarkResult(

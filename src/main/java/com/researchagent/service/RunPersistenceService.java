@@ -3,6 +3,7 @@ package com.researchagent.service;
 import com.researchagent.entity.*;
 import com.researchagent.model.*;
 import com.researchagent.repository.*;
+import com.researchagent.execution.RunLeaseLostException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -27,6 +28,7 @@ import java.util.stream.Collectors;
 public class RunPersistenceService {
 
     private static final Logger log = LoggerFactory.getLogger(RunPersistenceService.class);
+    public static final int LEASE_SECONDS = 60;
 
     private final RunRepository runRepository;
     private final StepRepository stepRepository;
@@ -101,8 +103,16 @@ public class RunPersistenceService {
     /** Marks a run FAILED with the given reason. */
     @Transactional
     public void failRun(String runId, String reason) {
+        failRun(runId, null, reason);
+    }
+
+    /** A worker may fail only the attempt it still owns. */
+    @Transactional
+    public void failRun(String runId, String attemptId, String reason) {
         runRepository.findByIdForUpdate(runId).ifPresent(entity -> {
+            if (attemptId != null) requireCurrentAttempt(entity, attemptId);
             if (isTerminal(entity.getStatus())) return;
+            if (attemptId == null) requireCurrentAttempt(entity, null);
             entity.setStatus(RunStatus.FAILED.name());
             entity.setFailureReason(truncate(reason, 1000));
             entity.setFinishedAt(Instant.now());
@@ -113,15 +123,48 @@ public class RunPersistenceService {
     /** Atomically claim a queued job. Cancelled, terminal, and duplicate jobs are skipped. */
     @Transactional
     public boolean tryStartRun(String runId) {
+        return claimRun(runId, "legacy").isPresent();
+    }
+
+    /** Returns a new fencing token for a committed queued run. */
+    @Transactional
+    public Optional<String> claimRun(String runId, String workerId) {
         Optional<RunEntity> found = runRepository.findByIdForUpdate(runId);
         // A committed outbox event must reference a committed run. A missing row is
         // a data-integrity error; leave the message unacknowledged for investigation.
         if (found.isEmpty()) throw new IllegalStateException("Run is not yet available: " + runId);
         RunEntity entity = found.get();
-        if (!RunStatus.PENDING.name().equals(entity.getStatus()) && !RunStatus.QUEUED.name().equals(entity.getStatus())) return false;
+        if (!RunStatus.PENDING.name().equals(entity.getStatus()) && !RunStatus.QUEUED.name().equals(entity.getStatus()))
+            return Optional.empty();
+        Instant now = runRepository.databaseNow();
+        String attemptId = UUID.randomUUID().toString();
         entity.setStatus(RunStatus.RUNNING.name());
+        entity.setWorkerId(workerId);
+        entity.setAttemptId(attemptId);
+        entity.setLastHeartbeatAt(now);
+        entity.setLeaseExpiresAt(now.plusSeconds(LEASE_SECONDS));
+        runRepository.save(entity);
+        return Optional.of(attemptId);
+    }
+
+    /** Invoked on a separate scheduler thread while a provider call may block. */
+    @Transactional
+    public boolean heartbeat(String runId, String attemptId) {
+        Optional<RunEntity> found = runRepository.findByIdForUpdate(runId);
+        if (found.isEmpty()) return false;
+        RunEntity entity = found.get();
+        Instant now = runRepository.databaseNow();
+        if (!attemptId.equals(entity.getAttemptId()) || isTerminal(entity.getStatus())
+                || entity.getLeaseExpiresAt() == null || !entity.getLeaseExpiresAt().isAfter(now)) return false;
+        entity.setLastHeartbeatAt(now);
+        entity.setLeaseExpiresAt(now.plusSeconds(LEASE_SECONDS));
         runRepository.save(entity);
         return true;
+    }
+
+    @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
+    public boolean isLeaseActive(String runId, String attemptId) {
+        return runRepository.hasActiveLease(runId, attemptId);
     }
 
     /** Scalar query in a fresh transaction: do not reuse an old managed entity's status. */
@@ -136,8 +179,15 @@ public class RunPersistenceService {
      * row lock used by cancellation. A cancellation that wins keeps its status. */
     @Transactional
     public RunStatus persistRunResult(String runId, Run result) {
+        return persistRunResult(runId, null, result);
+    }
+
+    /** Final artifacts and terminal status are fenced to the current worker attempt. */
+    @Transactional
+    public RunStatus persistRunResult(String runId, String attemptId, Run result) {
         RunEntity entity = runRepository.findByIdForUpdate(runId)
                 .orElseThrow(() -> new IllegalStateException("Run no longer exists: " + runId));
+        requireCurrentAttempt(entity, attemptId);
         if (RunStatus.COMPLETED.name().equals(entity.getStatus()) || RunStatus.FAILED.name().equals(entity.getStatus())) {
             return RunStatus.valueOf(entity.getStatus());
         }
@@ -154,7 +204,11 @@ public class RunPersistenceService {
         result.getSteps().forEach(step -> saveStep(runId, step));
         saveSources(runId, result.getSources());
         saveClaims(runId, result.getClaims());
-        if (result.getStatus() == RunStatus.COMPLETED && result.getReport() != null) saveReport(runId, result.getReport());
+        if (result.getStatus() == RunStatus.COMPLETED && result.getReport() != null) {
+            List<ResearchReport> revisions = result.getReportRevisions();
+            if (revisions == null || revisions.isEmpty()) insertReportRevision(runId, result.getReport());
+            else revisions.forEach(revision -> insertReportRevision(runId, revision));
+        }
         entity.setStatus(result.getStatus().name());
         entity.setFailureReason(truncate(result.getFailureReason(), 1000));
         entity.setFinishedAt(result.getFinishedAt() != null ? result.getFinishedAt() : Instant.now());
@@ -165,6 +219,18 @@ public class RunPersistenceService {
     private static boolean isTerminal(String status) {
         return RunStatus.CANCELLED.name().equals(status) || RunStatus.COMPLETED.name().equals(status)
                 || RunStatus.FAILED.name().equals(status);
+    }
+
+    private void requireCurrentAttempt(RunEntity entity, String attemptId) {
+        if (entity.getAttemptId() == null && attemptId == null) return; // Legacy, unclaimed persistence path.
+        if (attemptId == null || !attemptId.equals(entity.getAttemptId())) {
+            throw new RunLeaseLostException(entity.getId());
+        }
+        // Cancellation is terminal. The same attempt may still record usage from an
+        // already-started provider call, even if its heartbeat stopped meanwhile.
+        if (RunStatus.CANCELLED.name().equals(entity.getStatus())) return;
+        if (entity.getLeaseExpiresAt() == null || !entity.getLeaseExpiresAt().isAfter(runRepository.databaseNow()))
+            throw new RunLeaseLostException(entity.getId());
     }
 
     // -------------------------------------------------------------------------
@@ -275,23 +341,23 @@ public class RunPersistenceService {
     // Reports
     // -------------------------------------------------------------------------
 
-    /**
-     * Inserts or updates the report for a run.
-     * Increments {@code version} on each update (supports draft-diff per audit B8).
-     */
+    /** Appends a report revision while serializing version allocation on the run row. */
     @Transactional
     public void saveReport(String runId, ResearchReport report) {
-        Optional<ReportEntity> existing = reportRepository.findTopByRunIdOrderByVersionDesc(runId);
-        ReportEntity entity = existing.orElseGet(ReportEntity::new);
-
-        if (entity.getId() == null) {
-            entity.setId(UUID.randomUUID().toString());
-            entity.setCreatedAt(Instant.now());
-            entity.setVersion(1);
-        } else {
-            entity.setVersion(entity.getVersion() + 1);
+        RunEntity run = runRepository.findByIdForUpdate(runId)
+                .orElseThrow(() -> new IllegalStateException("Run no longer exists: " + runId));
+        if (RunStatus.CANCELLED.name().equals(run.getStatus())) {
+            throw new IllegalStateException("Cannot save a report for a cancelled run: " + runId);
         }
+        insertReportRevision(runId, report);
+    }
 
+    private void insertReportRevision(String runId, ResearchReport report) {
+        Optional<ReportEntity> existing = reportRepository.findTopByRunIdOrderByVersionDesc(runId);
+        ReportEntity entity = new ReportEntity();
+        entity.setId(UUID.randomUUID().toString());
+        entity.setCreatedAt(Instant.now());
+        entity.setVersion(existing.map(previous -> previous.getVersion() + 1).orElse(1));
         entity.setRunId(runId);
         entity.setQuery(report.getQuery() != null ? report.getQuery() : "");
         entity.setTitle(truncate(report.getTitle(), 512));
@@ -299,6 +365,7 @@ public class RunPersistenceService {
         entity.setEvidencePolicy(report.getEvidencePolicy());
         entity.setEvidenceManifestJson(report.getEvidenceManifestJson());
         entity.setReportDraftJson(report.getReportDraftJson());
+        entity.setRevisionState(report.getRevisionState() != null ? report.getRevisionState() : "FINAL");
         entity.setConfidenceScore(report.getConfidenceScore());
         entity.setTotalSources(report.getTotalSources());
         entity.setVerifiedClaimsCount(report.getVerifiedClaimsCount());

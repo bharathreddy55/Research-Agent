@@ -8,16 +8,63 @@ import com.researchagent.model.Run;
 import com.researchagent.model.RunStatus;
 import com.researchagent.tools.CostTracker;
 import com.researchagent.tools.SafeWebReader;
+import com.researchagent.tools.SafeWebReader.ExtractedPage;
 import com.researchagent.tools.SearchResult;
 import com.researchagent.tools.SearchService;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.data.message.SystemMessage;
+import dev.langchain4j.model.output.Response;
+import dev.langchain4j.model.output.TokenUsage;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Path;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class ResearchOrchestratorTest {
+
+    @TempDir Path directory;
+
+    @Test
+    void revisionPassReturnsOriginalDraftAndFinalReport() {
+        CostTracker tracker = new CostTracker();
+        LlmService llm = new LlmService("openai", "", "", "test-key", "gpt-4o-mini", 0.2, tracker);
+        llm.setCustomChatModel(messages -> {
+            String stage = ((SystemMessage) messages.get(0)).text();
+            String output = stage.contains("PLANNER")
+                    ? "{\"subQuestions\":[\"Question\"],\"searchQueries\":[\"Question\"],\"rationale\":\"Test\"}"
+                    : stage.contains("READER") ? "{\"claims\":[]}"
+                    : stage.contains("VERIFIER") ? "{\"clusters\":[]}"
+                    : stage.contains("REFLECTION CRITIC") ? "{\"needsRevision\":true,\"critique\":\"Reorder findings\"}"
+                    : "{\"schemaVersion\":\"claim-selections-v1\",\"summaryClaimIds\":[],\"findingClaimIds\":[]}";
+            return Response.from(AiMessage.from(output), new TokenUsage(10, 10));
+        });
+        ObjectMapper mapper = new ObjectMapper();
+        SearchService search = (query, max) -> List.of(SearchResult.builder()
+                .url("https://example.org/source").domain("example.org").title("Source").build());
+        SafeWebReader web = new SafeWebReader() {
+            @Override public ExtractedPage readUrl(String url) {
+                return new ExtractedPage(url, "Source", "No extractable claims", true, null);
+            }
+        };
+        ResearchOrchestrator orchestrator = new ResearchOrchestrator(
+                new PlannerAgent(llm, mapper), new SearcherAgent(search), new ReaderAgent(web, llm, mapper),
+                new VerifierAgent(llm, mapper), new WriterAgent(llm),
+                new ReflectionCriticAgent(llm, mapper, 1), new CitationValidator(), tracker, directory.toString());
+
+        Run run = orchestrator.executeRun("revision-test", "Question", ResearchDepth.QUICK, 100000, null);
+
+        assertThat(run.getStatus()).isEqualTo(RunStatus.COMPLETED);
+        assertThat(run.getReportRevisions()).hasSize(2);
+        assertThat(run.getReportRevisions()).extracting(r -> r.getRevisionState())
+                .containsExactly("DRAFT", "FINAL");
+        assertThat(run.getReportRevisions()).extracting(r -> r.getVersion()).containsExactly(1, 2);
+        assertThat(run.getReportRevisions().get(0).getEvidenceManifestJson()).isNotNull();
+        assertThat(run.getReportRevisions().get(1)).isSameAs(run.getReport());
+    }
 
     @Test
     @DisplayName("Should execute complete multi-agent pipeline from query to cited markdown report")

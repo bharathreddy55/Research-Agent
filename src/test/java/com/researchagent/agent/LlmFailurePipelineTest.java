@@ -35,8 +35,10 @@ class LlmFailurePipelineTest {
                 output = "{\"claims\":[{\"statement\":\"Test evidence\",\"exactQuote\":\"Test evidence\"}]}";
             } else if (stage.contains("VERIFIER")) {
                 output = "{\"clusters\":[]}";
+            } else if (stage.contains("REFLECTION")) {
+                output = "{\"needsRevision\":false,\"critique\":\"No further selection needed\"}";
             } else {
-                output = "## Executive Summary\n- Test evidence [1]\n";
+                output = "{\"schemaVersion\":\"claim-selections-v1\",\"summaryClaimIds\":[],\"findingClaimIds\":[]}";
             }
             return Response.from(AiMessage.from(output));
         });

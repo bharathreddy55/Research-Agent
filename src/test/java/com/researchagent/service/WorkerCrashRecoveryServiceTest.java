@@ -1,64 +1,138 @@
 package com.researchagent.service;
 
 import com.researchagent.entity.RunEntity;
-import com.researchagent.entity.StepEntity;
+import com.researchagent.execution.RunLeaseLostException;
+import com.researchagent.model.Run;
 import com.researchagent.model.RunStatus;
 import com.researchagent.repository.RunRepository;
-import com.researchagent.repository.StepRepository;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
-import java.util.List;
+import java.time.Instant;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.*;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@ExtendWith(MockitoExtension.class)
+@DataJpaTest
+@Import({WorkerCrashRecoveryService.class, RunPersistenceService.class})
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
 class WorkerCrashRecoveryServiceTest {
+    @Autowired RunRepository runs;
+    @Autowired WorkerCrashRecoveryService recovery;
+    @Autowired RunPersistenceService persistence;
+    @Autowired PlatformTransactionManager transactionManager;
 
-    @Mock
-    private RunRepository runRepository;
-    @Mock
-    private StepRepository stepRepository;
+    private TransactionTemplate transactions() { return new TransactionTemplate(transactionManager); }
 
-    private WorkerCrashRecoveryService crashRecoveryService;
+    @Test void startingAnotherInstanceLeavesHealthyWorkerRunning() {
+        String id = UUID.randomUUID().toString();
+        RunEntity row = run(id, "READING");
+        row.setWorkerId("worker-a");
+        row.setAttemptId("attempt-a");
+        row.setLastHeartbeatAt(Instant.now());
+        row.setLeaseExpiresAt(Instant.now().plusSeconds(120));
+        runs.save(row);
 
-    @BeforeEach
-    void setUp() {
-        crashRecoveryService = new WorkerCrashRecoveryService(runRepository, stepRepository);
+        recovery.recoverDanglingRunsOnStartup();
+
+        assertThat(runs.findById(id).orElseThrow().getStatus()).isEqualTo("READING");
+        assertThat(runs.findById(id).orElseThrow().getAttemptId()).isEqualTo("attempt-a");
     }
 
-    @Test
-    @DisplayName("Should detect dangling non-terminal runs on startup and mark them FAILED")
-    void shouldRecoverDanglingRuns() {
-        RunEntity danglingRun = new RunEntity();
-        danglingRun.setId("dangling-1");
-        danglingRun.setStatus(RunStatus.READING.name());
+    @Test void onlyExpiredWorkerLeaseFailsAndRecoveryIsIdempotent() {
+        String expired = UUID.randomUUID().toString();
+        RunEntity row = run(expired, "SEARCHING");
+        row.setWorkerId("dead-worker");
+        row.setAttemptId("dead-attempt");
+        row.setLastHeartbeatAt(Instant.now().minusSeconds(120));
+        row.setLeaseExpiresAt(Instant.now().minusSeconds(60));
+        runs.save(row);
+        String queued = UUID.randomUUID().toString();
+        runs.save(run(queued, "PENDING"));
+        String legacy = UUID.randomUUID().toString();
+        runs.save(run(legacy, "RUNNING"));
 
-        RunEntity completedRun = new RunEntity();
-        completedRun.setId("completed-2");
-        completedRun.setStatus(RunStatus.COMPLETED.name());
+        recovery.recoverDanglingRunsOnStartup();
+        recovery.recoverDanglingRunsOnStartup();
 
-        StepEntity step1 = new StepEntity();
-        step1.setRunId("dangling-1");
-        step1.setSeq(1);
-        step1.setAgent("PLANNER");
+        assertThat(runs.findById(expired).orElseThrow().getStatus()).isEqualTo("FAILED");
+        assertThat(runs.findById(expired).orElseThrow().getFailureReason()).contains("lease expired");
+        assertThatThrownBy(() -> persistence.failRun(expired, "dead-attempt", "late worker failure"))
+                .isInstanceOf(RunLeaseLostException.class);
+        assertThat(runs.findById(queued).orElseThrow().getStatus()).isEqualTo("PENDING");
+        assertThat(runs.findById(legacy).orElseThrow().getStatus()).isEqualTo("RUNNING");
+    }
 
-        when(runRepository.findAll()).thenReturn(List.of(danglingRun, completedRun));
-        when(stepRepository.findByRunIdOrderBySeqAsc("dangling-1")).thenReturn(List.of(step1));
-        when(runRepository.failIfActive(eq("dangling-1"), anyString(), any(java.time.Instant.class))).thenReturn(1);
+    @Test void cancelledRunRemainsTerminalEvenWithExpiredLease() {
+        String id = UUID.randomUUID().toString();
+        RunEntity row = run(id, "CANCELLED");
+        row.setAttemptId("old-attempt");
+        row.setLeaseExpiresAt(Instant.now().minusSeconds(30));
+        runs.save(row);
 
-        crashRecoveryService.recoverDanglingRunsOnStartup();
+        recovery.recoverDanglingRunsOnStartup();
 
-        ArgumentCaptor<String> reason = ArgumentCaptor.forClass(String.class);
-        verify(runRepository).failIfActive(eq("dangling-1"), reason.capture(), any(java.time.Instant.class));
-        assertThat(reason.getValue()).contains("interrupted by worker restart", "after step 1 (PLANNER)");
-        verify(runRepository, never()).save(any(RunEntity.class));
-        assertThat(danglingRun.getStatus()).isEqualTo("READING"); // Do not write a stale snapshot.
+        assertThat(runs.findById(id).orElseThrow().getStatus()).isEqualTo("CANCELLED");
+    }
+
+    @Test void heartbeatExtendsOwnedLeaseAndStaleAttemptCannotWriteResult() {
+        String id = UUID.randomUUID().toString();
+        runs.save(run(id, "PENDING"));
+        String token = persistence.claimRun(id, "worker-a").orElseThrow();
+        Instant initialExpiry = runs.findById(id).orElseThrow().getLeaseExpiresAt();
+        assertThat(persistence.heartbeat(id, token)).isTrue();
+        assertThat(runs.findById(id).orElseThrow().getLeaseExpiresAt()).isAfterOrEqualTo(initialExpiry);
+        assertThat(persistence.isLeaseActive(id, token)).isTrue();
+
+        transactions().executeWithoutResult(ignored -> {
+            RunEntity row = runs.findById(id).orElseThrow();
+            row.setAttemptId("replacement-attempt");
+            runs.save(row);
+        });
+        assertThat(persistence.heartbeat(id, token)).isFalse();
+        assertThat(persistence.isLeaseActive(id, token)).isFalse();
+        assertThatThrownBy(() -> persistence.persistRunResult(id, token,
+                Run.builder().id(id).status(RunStatus.COMPLETED).build()))
+                .isInstanceOf(RunLeaseLostException.class);
+        assertThatThrownBy(() -> persistence.failRun(id, token, "stale failure"))
+                .isInstanceOf(RunLeaseLostException.class);
+        assertThat(runs.findById(id).orElseThrow().getStatus()).isEqualTo("RUNNING");
+    }
+
+    @Test void cancellationBeforeFinalWriteKeepsCancelledStatus() {
+        String id = UUID.randomUUID().toString();
+        runs.save(run(id, "PENDING"));
+        String token = persistence.claimRun(id, "worker-a").orElseThrow();
+        transactions().executeWithoutResult(ignored -> {
+            RunEntity row = runs.findById(id).orElseThrow();
+            row.setStatus("CANCELLED");
+            row.setLeaseExpiresAt(Instant.now().minusSeconds(1));
+            runs.save(row);
+        });
+
+        RunStatus result = persistence.persistRunResult(id, token,
+                Run.builder().id(id).status(RunStatus.COMPLETED).costPaise(7).build());
+
+        assertThat(result).isEqualTo(RunStatus.CANCELLED);
+        assertThat(runs.findById(id).orElseThrow().getStatus()).isEqualTo("CANCELLED");
+        assertThat(runs.findById(id).orElseThrow().getCostPaise()).isEqualTo(7);
+    }
+
+    private RunEntity run(String id, String status) {
+        RunEntity row = new RunEntity();
+        row.setId(id);
+        row.setUserId("user");
+        row.setQuery("question");
+        row.setDepth("QUICK");
+        row.setStatus(status);
+        row.setStartedAt(Instant.now());
+        return row;
     }
 }

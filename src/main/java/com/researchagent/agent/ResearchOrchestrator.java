@@ -257,6 +257,41 @@ public class ResearchOrchestrator {
             finalReport.setEvidencePolicy(com.researchagent.evidence.GroundedReportRenderer.POLICY);
             finalReport.setEvidenceManifestJson(citationResult.getGroundedReport().manifestJson());
             finalReport.setReportDraftJson(citationResult.getGroundedReport().draftJson());
+            finalReport.setRevisionState("FINAL");
+            if (reflectionResult.isRevisionTriggered()) {
+                // Render the original selection through the same evidence gate as the final
+                // report. Keep both artifacts until the terminal transaction commits them.
+                CitationValidator.CitationValidationResult draftCitation = citationValidator.validateAndRender(
+                        runId, seq, writerResult.getDraft(), extractedClaims, sources);
+                String draftMarkdown = draftCitation.getSanitizedMarkdown();
+                if (searchResult.getStatus() == com.researchagent.tools.SearchOutcome.Status.PARTIAL) {
+                    draftMarkdown = "> **Partial search coverage.** At least one search provider was unavailable; this report uses sources discovered by an available provider. Citations require fetched evidence.\n\n"
+                            + draftMarkdown;
+                }
+                ResearchReport initialDraft = ResearchReport.builder()
+                        .id(UUID.randomUUID().toString())
+                        .runId(runId)
+                        .query(query)
+                        .title(reportTitle)
+                        .executiveSummary(draftCitation.getGroundedReport().executiveSummary())
+                        .markdownContent(draftMarkdown)
+                        .version(1)
+                        .confidenceScore(confidenceScore)
+                        .totalSources(sources.size())
+                        .verifiedClaimsCount(verifiedClaims.size())
+                        .unverifiedClaimsCount(unverifiedClaims.size())
+                        .sources(sources)
+                        .claims(extractedClaims)
+                        .createdAt(Instant.now())
+                        .build();
+                initialDraft.setEvidencePolicy(com.researchagent.evidence.GroundedReportRenderer.POLICY);
+                initialDraft.setEvidenceManifestJson(draftCitation.getGroundedReport().manifestJson());
+                initialDraft.setReportDraftJson(draftCitation.getGroundedReport().draftJson());
+                initialDraft.setRevisionState("DRAFT");
+                run.setReportRevisions(List.of(initialDraft, finalReport));
+            } else {
+                run.setReportRevisions(List.of(finalReport));
+            }
             run.setStatus(RunStatus.COMPLETED);
             run.setFinishedAt(Instant.now());
             run.setCostPaise(budgetState.getTotalCostPaise());
@@ -272,6 +307,8 @@ public class ResearchOrchestrator {
         } catch (Exception e) {
             log.error("Run {} failed with error: {}", runId, e.getMessage(), e);
             run.setStatus(RunStatus.FAILED);
+            run.setReport(null);
+            run.setReportRevisions(List.of());
             run.setFailureReason(e.getMessage());
             run.setFinishedAt(Instant.now());
             run.setCostPaise(budgetState.getTotalCostPaise());
@@ -302,6 +339,7 @@ public class ResearchOrchestrator {
         run.setTokensIn(budgetState.getTotalTokensIn());
         run.setTokensOut(budgetState.getTotalTokensOut());
         run.setReport(null);
+        run.setReportRevisions(List.of());
         emitEvent(listener, run.getId(), RunStatus.CANCELLED, AgentType.SYSTEM, run.getFailureReason(), budgetState);
     }
 

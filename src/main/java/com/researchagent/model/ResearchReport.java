@@ -8,12 +8,15 @@ public class ResearchReport {
     private String evidencePolicy;
     private String evidenceManifestJson;
     private String reportDraftJson;
+    private String revisionState = "FINAL";
     public String getEvidencePolicy() { return evidencePolicy; }
     public void setEvidencePolicy(String value) { evidencePolicy = value; }
     public String getEvidenceManifestJson() { return evidenceManifestJson; }
     public void setEvidenceManifestJson(String value) { evidenceManifestJson = value; }
     public String getReportDraftJson() { return reportDraftJson; }
     public void setReportDraftJson(String value) { reportDraftJson = value; }
+    public String getRevisionState() { return revisionState; }
+    public void setRevisionState(String revisionState) { this.revisionState = revisionState; }
     private String id;
     private String runId;
     private String query;

@@ -89,8 +89,9 @@ public class RunController {
      * Returns final Markdown report, confidence score, and draft diff if revised.
      */
     @GetMapping("/{id}/report")
-    public ResponseEntity<ReportResponse> getReport(@PathVariable String id) {
-        return ResponseEntity.ok(runService.getReport(id));
+    public ResponseEntity<ReportResponse> getReport(@PathVariable String id,
+                                                     @RequestParam(required = false) Integer version) {
+        return ResponseEntity.ok(runService.getReport(id, version));
     }
 
     /**
@@ -125,13 +126,14 @@ public class RunController {
      * Generates and downloads a publication-grade PDF report.
      */
     @GetMapping("/{id}/pdf")
-    public ResponseEntity<byte[]> downloadPdf(@PathVariable String id) {
-        ReportResponse report = runService.getReport(id);
+    public ResponseEntity<byte[]> downloadPdf(@PathVariable String id,
+                                              @RequestParam(required = false) Integer version) {
+        ReportResponse report = runService.getReport(id, version);
         byte[] pdfBytes = pdfReportService.generatePdfBytes(report);
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_PDF);
-        headers.setContentDispositionFormData("inline", "research-brief-" + id + ".pdf");
+        headers.setContentDispositionFormData("inline", "research-brief-" + id + "-v" + report.getVersion() + ".pdf");
         headers.setContentLength(pdfBytes.length);
 
         return new ResponseEntity<>(pdfBytes, headers, HttpStatus.OK);

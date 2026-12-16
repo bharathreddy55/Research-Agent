@@ -146,26 +146,34 @@ public class RunService {
         return mapToRunResponse(run);
     }
 
-    /**
-     * Retrieves the latest report for a run (and includes previous draft version if v2, Audit B8).
-     */
+    /** Retrieves the latest stored report revision for an owned run. */
     @Transactional(readOnly = true)
     public ReportResponse getReport(String runId) {
+        return getReport(runId, null);
+    }
+
+    /** Retrieves a specific revision, or the latest when version is absent. */
+    @Transactional(readOnly = true)
+    public ReportResponse getReport(String runId, Integer version) {
         requireOwnedRun(runId);
         List<ReportEntity> reports = reportRepository.findByRunIdOrderByVersionDesc(runId);
         if (reports.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No report found for run id: " + runId);
         }
 
-        ReportEntity latest = reports.get(0);
-        ReportResponse response = mapToReportResponse(latest);
-
-        // If version > 1, find the previous draft version (v1) for comparison
-        if (latest.getVersion() > 1 && reports.size() > 1) {
-            ReportEntity prev = reports.get(reports.size() - 1);
-            response.setPreviousDraftContent(prev.getMarkdownContent());
+        int index = 0;
+        if (version != null) {
+            if (version < 1) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Version must be positive");
+            index = -1;
+            for (int i = 0; i < reports.size(); i++) {
+                if (reports.get(i).getVersion() == version) { index = i; break; }
+            }
+            if (index < 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Report version not found");
         }
-
+        ReportResponse response = mapToReportResponse(reports.get(index));
+        if (index + 1 < reports.size()) {
+            response.setPreviousDraftContent(reports.get(index + 1).getMarkdownContent());
+        }
         return response;
     }
 
@@ -239,6 +247,7 @@ public class RunService {
         resp.setEvidencePolicy(entity.getEvidencePolicy());
         resp.setEvidenceManifestJson(entity.getEvidenceManifestJson());
         resp.setReportDraftJson(entity.getReportDraftJson());
+        resp.setRevisionState(entity.getRevisionState() != null ? entity.getRevisionState() : "FINAL");
         resp.setPdfPath(entity.getPdfPath());
         resp.setVersion(entity.getVersion());
         resp.setConfidenceScore(entity.getConfidenceScore());

@@ -24,6 +24,27 @@ public interface RunRepository extends JpaRepository<RunEntity, String> {
     @Query("SELECT r.status FROM RunEntity r WHERE r.id = :id")
     Optional<String> findStatusById(@Param("id") String id);
 
+    @Query(value = "SELECT CURRENT_TIMESTAMP", nativeQuery = true)
+    Instant databaseNow();
+
+    @Query("SELECT CASE WHEN COUNT(r) > 0 THEN TRUE ELSE FALSE END FROM RunEntity r "
+            + "WHERE r.id = :id AND r.attemptId = :attemptId AND r.status NOT IN ('COMPLETED', 'FAILED', 'CANCELLED') "
+            + "AND r.leaseExpiresAt > CURRENT_TIMESTAMP")
+    boolean hasActiveLease(@Param("id") String id, @Param("attemptId") String attemptId);
+
+    @Query("SELECT r.id FROM RunEntity r WHERE r.attemptId IS NOT NULL "
+            + "AND r.status NOT IN ('COMPLETED', 'FAILED', 'CANCELLED', 'PENDING', 'QUEUED') "
+            + "AND r.leaseExpiresAt < CURRENT_TIMESTAMP")
+    List<String> findExpiredWorkerRunIds(Pageable page);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE RunEntity r SET r.status = 'FAILED', r.failureReason = :reason, r.finishedAt = :finishedAt "
+            + "WHERE r.id = :id AND r.attemptId = :attemptId "
+            + "AND r.status NOT IN ('COMPLETED', 'FAILED', 'CANCELLED', 'PENDING', 'QUEUED') "
+            + "AND r.leaseExpiresAt < CURRENT_TIMESTAMP")
+    int failIfLeaseExpired(@Param("id") String id, @Param("attemptId") String attemptId,
+                           @Param("reason") String reason, @Param("finishedAt") Instant finishedAt);
+
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE RunEntity r SET r.status = 'FAILED', r.failureReason = :reason, r.finishedAt = :finishedAt "
             + "WHERE r.id = :id AND r.status NOT IN ('COMPLETED', 'FAILED', 'CANCELLED')")

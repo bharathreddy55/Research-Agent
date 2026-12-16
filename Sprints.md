@@ -1,165 +1,86 @@
-# 📋 ResearchAgent — Development Sprints Breakdown
+# ResearchAgent completion plan
 
-This document tracks the phased execution of **ResearchAgent: Your AI Research Team, On Demand**.
-Each sprint delivers a testable, verified milestone of the PRD requirements.
+Updated 16 December 2026. This replaces the older checklist that marked the prototype as launched. A feature existing in code is separate from browser, real-service, and production verification.
 
----
+## Definition of complete
 
-## 🏃 Sprint Overview & Status Matrix
+**Private pilot:** Invited users can sign in, submit a real research request, follow or recover progress, inspect evidence and saved report versions, cancel work, and download a PDF. The full path works against chosen hosted services. Failures are observable, and research-quality claims are limited to what has been measured.
 
-| Sprint | Focus Area | PRD Scope | Status | Deliverables |
-|---|---|---|---|---|
-| **Sprint 1** | Multi-Agent Core Engine & CLI | Weeks 13–14 | ✅ **COMPLETED** | 7-agent loop, SSRF & redirect defense, CitationValidator, Picocli CLI, 16 unit tests |
-| **Sprint 2** | Distributed Architecture & Persistence | Week 15 | ✅ **COMPLETED** | Docker Compose (PG, RabbitMQ, Redis), JPA entities, RabbitMQ worker + DLQ, Redis Pub/Sub event bridge, 39 unit tests |
-| **Sprint 3** | REST API, SSE Streaming & Guardrails | Week 16 | ✅ **COMPLETED** | REST controllers, Redis-to-SSE bridge, cancellation, rate limiting, crash recovery, 39 unit tests |
-| **Sprint 4** | PDF Generation & Report Export | Week 17 | ✅ **COMPLETED** | OpenHTMLtoPDF engine, styled PDF report with cover page, citations table, confidence appendix |
-| **Sprint 5** | React Web UI & Trace Viewer | Week 18 | ✅ **COMPLETED** | Vite + React + Tailwind frontend, query form, live SSE progress visualizer, trace inspector |
-| **Sprint 6** | Observability, Eval Table & Launch Polish | Week 18+ | ✅ **COMPLETED** | LangFuse tracing, 10-question evaluation benchmark, production Docker Compose, 40 unit tests |
+**Public release:** The pilot criteria plus an owner-approved account lifecycle, controlled migrations, backups and restore practice, monitoring, security review, and a release/rollback procedure. Public sign-up is a product decision; invite-only access can also be a deliberate public-release policy.
 
----
+The seven-agent pipeline, React dashboard, Java API, local accounts, ownership checks, PDF isolation, outbox, worker lease, cancellation, report revisions, and reconnecting progress UI exist in the workspace. Some changes are still uncommitted. Quotation matching does not establish factual support or source independence. Redis Pub/Sub cannot replay missed individual messages.
 
-## 📦 Sprint Details
+## Sequence
 
-### ✅ Sprint 1: Multi-Agent Core Engine, Security Guardrails & CLI Runner
-> **Goal**: Build and verify the hand-rolled 7-agent orchestration loop runnable directly from terminal with strict security and budget controls.
+Assumption: one primary developer with owner review and service access. These are effort ranges, not promised calendar dates. Record implementation, offline checks, browser checks, and hosted-service checks separately. A sprint is done only when its exit criteria have evidence.
 
-- [x] **Project Scaffolding**:
-  - [x] Java 21 LTS + Spring Boot 3.3.4 + LangChain4j 0.36.2 + Picocli + Jsoup + OpenHTMLtoPDF in `pom.xml`.
-  - [x] Git repository initialization and linking to `https://github.com/bharathreddy55/Research-Agent.git`.
-  - [x] Clean `.gitignore` and `.env.example` template.
-  - [x] `application.yml` with Gemini 1.5 Flash (default) and OpenAI configuration.
-- [x] **7-Agent Orchestration State Machine**:
-  - [x] `PlannerAgent`: Query decomposition into 3–5 sub-questions with search queries, JSON schema validation, and 1-retry fallback.
-  - [x] `SearcherAgent`: Web search invocation (Tavily + fallback), URL deduplication, and depth page limits (6/10/15).
-  - [x] `ReaderAgent`: Web page extraction, prompt-injection defense (`<untrusted_web_content>` wrapping), factual claim extraction with quotes.
-  - [ ] `VerifierAgent`: Source-family grouping and direct candidate links implemented; independent-source confirmation remains unavailable and regression acceptance is pending. Different domains do not automatically award `VERIFIED`.
-  - [x] `WriterAgent`: Structured Markdown authoring with executive summary and inline citations (`[n]`).
-  - [x] `ReflectionCriticAgent`: Completeness critique with **hard cap of exactly 1 revision pass**.
-  - [x] `CitationValidator` (Audit Fix A3): Post-write regex validator stripping hallucinated citations not in sources and flagging dead URLs (`[n†dead-source]`).
-  - [x] `ResearchOrchestrator`: Master state machine executing sequential steps and persisting reports to `./reports/report-{id}.md`.
-- [x] **Security & Cost Guardrails**:
-  - [x] `SafeWebReader`: SSRF DNS pre-resolution blocking loopback (`127.0.0.0/8`, `::1`), private RFC 1918 ranges, cloud metadata (`169.254.169.254`), and IPv6 ULA (`fc00::/7`).
-  - [x] Manual per-hop redirect validation (max 3 hops) blocking 302 redirect bypass into cloud metadata.
-  - [x] `CostTracker`: Model pricing table in paise (1 INR = 100 paise) with mid-run budget cap enforcement (₹15 default).
-- [x] **Picocli CLI Runner**:
-  - [x] `ResearchAgentCliRunner`: Terminal execution (`java -jar research-agent.jar --query "..." --depth QUICK`).
-  - [x] Real-time console event streaming and ANSI-formatted progress.
-  - [x] `WebApplicationType.NONE` in CLI mode to avoid port binding conflicts.
-- [x] **Automated Testing & Verification**:
-  - [x] 16 unit tests passing across `SafeWebReaderTest`, `CitationValidatorTest`, `VerifierAgentTest`, `CostTrackerTest`, and `ResearchOrchestratorTest`.
-  - [x] Live end-to-end CLI execution producing cited Markdown report.
-- **Git Commit**: `30ccb85`
+| Sprint | Effort estimate | Outcome | Depends on |
+| --- | --- | --- | --- |
+| 0. Baseline | 2–3 days | Reproducible, reviewable starting point | Current workspace |
+| 1. Evidence and labels | 1–2 weeks | Reports say exactly what evidence proves | Sprint 0 |
+| 2. Research evaluation | 1–2 weeks | Reproducible quality assessment | Sprint 1 |
+| 3. Durable progress | 1–2 weeks | Ordered replay after disconnection | Sprint 0 |
+| 4. Service integration | 1–2 weeks | Hosted services and schema migrations work together | Sprints 0 and 3 |
+| 5. Security and operations | 1–2 weeks | Safe hosting, accounts, backup, observability | Sprint 4 |
+| 6. Acceptance | 1 week | Real end-to-end pilot gate passes | Sprints 1–5 |
+| 7. Release | 3–5 days | Chosen pilot or public release is live | Sprint 6 |
 
----
+### Sprint 0 — Establish a trustworthy baseline
 
-### ✅ Sprint 2: Distributed Architecture, Docker, PostgreSQL Persistence & RabbitMQ Worker
-> **Goal**: Decouple the research pipeline into an asynchronous RabbitMQ worker with Dead Letter Queue (DLQ), persist all runs/steps/sources/claims in PostgreSQL, and set up Redis Pub/Sub for cross-process event broadcasting.
+**Work:** Review and integrate the current uncommitted worker-lease, report-revision, frontend-reconnect, report, and presentation changes. Run existing backend and frontend checks from a clean checkout. Resolve failures. Record the exact branch/commit, migration needs, and known limits. Align README and review status with actual behavior.
 
-- [x] **Infrastructure Setup**:
-  - [x] `docker-compose.yml` provisioning PostgreSQL 16, RabbitMQ with Management UI & DLQ, and Redis 7.
-  - [x] Add PostgreSQL driver, Spring Data JPA, Spring AMQP (RabbitMQ), and Spring Data Redis dependencies to `pom.xml`.
-  - [x] Update `application.yml` with datasource, RabbitMQ, and Redis connection profiles.
-- [x] **Data Model & JPA Entities**:
-  - [x] `RunEntity`: `id`, `user_id`, `query`, `depth`, `status`, `budget_cap_paise`, `cost_paise`, `tokens_in`, `tokens_out`, `started_at`, `finished_at`, `failure_reason`.
-  - [x] `StepEntity`: `id`, `run_id`, `seq`, `agent`, `action`, `prompt`, `response`, `tokens_in`, `tokens_out`, `cost_paise`, `duration_ms`, `created_at`.
-  - [x] `SourceEntity`: `id`, `run_id`, `source_number`, `url`, `title`, `snippet`, `domain`, `content`, `content_hash`, `fetched_ok`, `fetch_error`.
-  - [x] `ClaimEntity`: `id`, `run_id`, `statement`, `exact_quote`, `source_id`, `source_domain`, `status`, `supporting_domains`, `contradiction_notes`.
-  - [x] `ReportEntity`: `id`, `run_id`, `query`, `title`, `markdown_content`, `pdf_path`, `version` (supports v1 draft vs v2 reflection revision), `confidence_score`, `total_sources`, `verified_claims_count`, `unverified_claims_count`.
-  - [x] Spring Data Repositories for all entities.
-- [x] **RabbitMQ Queue Architecture with DLQ (PRD §5 & Audit B6)**:
-  - [x] Exchange: `research.exchange` (Direct).
-  - [x] Primary Queue: `research.jobs.queue` with dead-letter routing to `research.dlx`.
-  - [x] Dead Letter Exchange & Queue: `research.dlx` -> `research.dlq` for poison messages.
-  - [x] Retry Policy: Up to 3 attempts with exponential backoff before routing to DLQ.
-  - [x] `ResearchJobProducer`: Saves a durable job intent with the run; `ResearchJobOutboxDispatcher` publishes it after commit with broker confirmation and retry.
-- [x] **Asynchronous Agent Worker Engine**:
-  - [x] `ResearchWorkerConsumer`: Listens to `research.jobs.queue`, triggers `ResearchOrchestrator`, and updates database records after each state transition.
-  - [x] Global daily spend cap check before starting run (Audit B4).
-- [x] **Distributed Event Decoupling via Redis Pub/Sub (Audit A1)**:
-  - [x] `RedisEventPublisher`: Worker publishes real-time step events to Redis channel `run:{runId}:events`.
-  - [x] Prepared for API SSE bridge consumption in Sprint 3.
-- [x] **Verification**:
-  - [x] 39 unit tests passing across all components including JPA persistence, worker message consumption, daily spend cap guardrail, and Redis event publishing.
+**Exit:** A fresh checkout builds with documented commands; changes are reviewable in commits; existing databases have a report-revision migration path; no document calls an unverified feature released. A clean build alone does not satisfy live-service gates.
 
----
+### Sprint 1 — Make evidence and user labels honest
 
-### ✅ Sprint 3: REST API, Redis-to-SSE Streaming Bridge, Cancellation & Guardrails
-> **Goal**: Expose the Spring Boot REST API, connect the Redis-to-SSE event streaming bridge for live browser updates, implement job cancellation, rate limiting, and worker crash recovery.
+**Work:** Complete finding 2's source-family/uncertainty acceptance. Review every “Verified,” confidence, and citation label in the UI, PDF, API, README, and presentation. Qualify any label that implies factual truth or independent corroboration when only quotation origin and candidate links were checked. Define a separate, inspectable support/independence assessment before automatic `VERIFIED`; otherwise keep claims unverified. Preserve snapshots, quote spans, and manifests through report revisions.
 
-- [✅] **REST API Endpoints (PRD §9)**:
-  - [✅] `POST /api/runs`: Create a run and outbox intent together for `{query, depth, budgetCapPaise}` with `@Valid` Bean Validation (Audit B3: query max 500 chars, depth whitelist).
-  - [✅] `GET /api/runs`: List user runs with pagination, date, cost, status.
-  - [✅] `GET /api/runs/{id}`: Detailed run status, timing, tokens, cost.
-  - [✅] `GET /api/runs/{id}/stream`: SSE endpoint streaming live progress events.
-  - [x] `POST /api/runs/{id}/cancel`: Persist cancellation; workers skip queued cancelled jobs and check before further model/web operations. Already-started calls may finish and be billed. Terminal transitions and report persistence serialize against cancellation (verified 22 October 2026).
-  - [✅] `GET /api/runs/{id}/report`: Returns report Markdown, metadata, and draft version comparison (v1 vs v2) (Audit B8).
-  - [✅] `GET /api/runs/{id}/trace`: Returns full step-by-step trace history.
-- [✅] **Redis Pub/Sub to SSE Bridge (Audit A1)**:
-  - [✅] `RedisEventSubscriber`: Listens to Redis channel `run:{runId}:events` and relays events directly to active client `SseEmitter` instances.
-  - [✅] Heartbeat and disconnect handling for SSE connections.
-- [✅] **Guardrails & Resilience**:
-  - [✅] Rate Limiting (PRD F10 & Audit B7): Redis semaphore limiting to 3 concurrent active runs per user.
-  - [✅] Worker Crash Recovery (Audit B5): On worker startup, query database for non-terminal runs (`IN_PROGRESS`), inspect last completed step, and resume execution.
-  - [x] Security acceptance verified 22 October 2026: local BCrypt accounts, session authentication, CSRF, restricted CORS, two-user ownership checks on every run endpoint, stream revocation on logout/identity change/session invalidation, and database filtering before pagination (Audit B2). Browser/deployment checks remain separate.
+**Exit:** Fabricated, altered, copied, and same-publisher evidence cannot become verified through hostname counting or a valid citation number. Users can inspect the saved passage and the reason for uncertainty. A reviewer approves the wording of one full report and PDF.
 
----
+### Sprint 2 — Measure research quality honestly
 
-### ✅ Sprint 4: Styled PDF Report Generation & Export
-> **Goal**: Convert verified Markdown reports into professional, publication-quality PDF documents with citations and confidence appendices using OpenHTMLtoPDF.
+**Work:** Address finding 9. Reclassify the mock 10-question suite as a pipeline smoke check and remove unsupported verification percentages from product claims. Create a versioned evaluation set with saved questions, source snapshots, expected evidence labels, generated outputs, and a scoring guide. Score quotation provenance, citation correctness, claim support, uncertainty handling, and completeness separately. Use human review where code cannot determine support or truth. Save provider/configuration and run artifacts for live evaluations.
 
-- [✅] **Markdown-to-HTML Pipeline**:
-  - [✅] Flexmark parser converting GitHub-flavored Markdown to clean XHTML.
-  - [✅] Custom CSS styling: professional typography, margins, callout boxes for Executive Summary, and code block formatting.
-- [✅] **PDF Document Layout**:
-  - [✅] Title / Cover Page: Research query, date, duration, total cost, confidence rating, author watermark.
-  - [✅] Executive Summary Callout Box: 3 key bullet points.
-  - [✅] Core Verified Findings sections.
-  - [✅] Low Confidence & Single-Source Findings appendix.
-  - [✅] Citations Bibliography Table: `[n]`, Title, Domain, URL, Verbatim Supporting Quote.
-- [✅] **Export Service & Endpoint**:
-  - [✅] `PdfReportService`: Thread-safe PDF rendering to disk and byte stream.
-  - [✅] `GET /api/runs/{id}/pdf`: Downloadable PDF report endpoint.
-- [✅] **Failure Handling & Degradation**:
-  - [✅] Partial/degraded reports generated gracefully even if certain sources fail or budget cap halts search early.
+**Exit:** Another developer can reproduce the offline evaluation from fixtures and understand each score. No public accuracy percentage appears without traceable inputs, outputs, labels, method, and run date. Failures become actionable issues instead of passes.
 
----
+### Sprint 3 — Recover progress after a connection break
 
-### ✅ Sprint 5: React Web UI & Interactive Trace Viewer
-> **Goal**: Build an intuitive, modern React web application (Vite + Tailwind CSS + Lucide icons) for submitting research queries, viewing real-time agent execution, inspecting traces, and reading reports.
+**Work:** Keep the frontend's separated connection/run state and bounded retries. Store ordered per-run events durably in PostgreSQL with a monotonic sequence and retention rule. Stream committed events; provide authorized replay from a validated cursor, deduplicate delivery, and reconcile with the authoritative run snapshot. When events have expired, show an explicit gap. Close streams on logout, session expiry, and lost ownership.
 
-- [✅] **Frontend Scaffolding**:
-  - [✅] React 18+ with Vite, Tailwind CSS, and Lucide React icons in `frontend/`.
-  - [✅] API client service with Axios/fetch and SSE hook (`useEventSource`).
-- [✅] **Query Submission View**:
-  - [✅] Research query input form with depth toggle (`Quick` 2min, `Standard` 5min, `Deep` 10min).
-  - [✅] Budget cap slider (in ₹ / paise).
-  - [✅] Validation feedback.
-- [✅] **Live Agent Execution Dashboard**:
-  - [✅] Real-time active agent indicator (Planner → Searcher → Reader → Verifier → Writer → Reflection Critic → Citation Validator).
-  - [✅] Live streaming log of agent thoughts, discovered sources, and token cost accumulation.
-  - [✅] Cancel Run button.
-- [✅] **Report & Trace Viewer**:
-  - [✅] Rendered Markdown report with styled headers, blockquotes, and interactive `[n]` citation tooltips.
-  - [✅] Confidence Badge (Verified % vs Single-Source %).
-  - [✅] One-click PDF download.
-  - [✅] **Step Trace Inspector**: Expandable step-by-step audit table showing prompt, LLM response, duration, tokens, and cost in paise for every single step.
-- [✅] **Run History**:
-  - [✅] Table of past research runs with status badges, dates, costs, and quick link to view/re-run.
+**Exit:** A network drop does not end the job; completion during disconnection appears after reconnect; replayed events are ordered and shown once; session expiry leaves the authenticated view. Browser fault checks and backend replay/ownership checks pass. Retention and database growth are documented.
 
----
+### Sprint 4 — Connect and migrate real services
 
-### ✅ Sprint 6: Observability (LangFuse), Benchmark Eval Table & Launch Polish
-> **Goal**: Integrate LangFuse tracing, run 10-question evaluation benchmark, package Docker Compose for one-click launch, and prepare production launch artifacts.
+**Work:** Choose local/managed PostgreSQL or Supabase PostgreSQL. Wire the Java backend with secret-managed settings and SSL; the browser uses the backend API, never database credentials. Put schema changes under versioned migrations, including `scripts/migrations/007_report_revisions.sql`, and stop relying on Hibernate `ddl-auto: update` in deployment. Connect RabbitMQ and Redis with non-demo credentials. Set production `VITE_API_ORIGIN`, `AUTH_ALLOWED_ORIGINS`, HTTPS, and cookie settings. Connect AI and search credentials through the host's secret store. Create staging with the intended topology.
 
-- [✅] **LangFuse Integration**:
-  - [✅] LangChain4j LangFuse client integration tracing prompts, generations, and token usage to self-hosted/cloud LangFuse instance.
-- [✅] **Evaluation Benchmark & Accuracy Flex (PRD §11 & §15)**:
-  - [✅] Execute 10 fixed diverse research questions across science, tech, economics, and policy.
-  - [✅] Measure end-to-end latency, cost per run (< ₹15 target), citation coverage (> 90%), and verification rate.
-  - [✅] Publish the complete 10-Question Eval Table in `README.md`.
-- [✅] **Containerization & Deployment**:
-  - [✅] Multi-stage Dockerfile for Spring Boot backend and React frontend.
-  - [✅] Full `docker-compose.yml` orchestrating app, PostgreSQL, RabbitMQ, Redis, and LangFuse.
-- [✅] **Launch Checklist**:
-  - [✅] Complete README with architecture diagram, agent loop explanation, cost table, and eval results.
-  - [✅] Demo run recording / video script.
+**Exit:** A staging run persists, queues, streams, finishes, and returns report/PDF. Broker outage/restart, database restart, duplicate delivery, and lease expiry behave as designed. A migration succeeds on a copy of existing data, and restore is demonstrated. Supabase, if chosen, provides PostgreSQL only; RabbitMQ, Redis, login, and the worker remain separate.
+
+### Sprint 5 — Secure and operate the hosted application
+
+**Work:** Decide whether accounts remain invite-only or need self-service sign-up and recovery. Implement the chosen lifecycle and a session strategy for the selected number of backend instances. Review CSRF, CORS, cookies, secrets, ownership, PDF isolation, web-fetch SSRF controls, and trace/source-text access in the deployed configuration. Add readiness checks, structured logs, alerts for failed jobs and outbox backlog, database backups, a restore runbook, and retention/deletion rules. Document dependency/image updates.
+
+**Exit:** A user cannot read another user's run, replay, source, trace, report, or PDF. Logout/session loss revokes live access. Operators can detect a stuck job, restore a backup, and roll back a bad deployment. The owner approves account and retention policy.
+
+### Sprint 6 — End-to-end acceptance
+
+**Work:** On staging with real providers and two accounts, exercise sign-in; a new run; live stream; disconnect/reconnect; cancellation; completed, failed, and source-empty runs; saved evidence; report revisions; PDF; logout; and cross-user denial. Check main browser layouts and accessibility. Run the labelled evaluation from Sprint 2 and publish only supported conclusions. Fix release-blocking defects and rerun affected scenarios.
+
+**Exit:** An acceptance record links the commit, environment, migration version, check results, browser observations, known limits, and owner approval. The private-pilot definition is met without manual database edits during normal use.
+
+### Sprint 7 — Release and observe
+
+**Work:** Deploy the accepted build, apply migrations through the release procedure, verify health and a small real run, watch queue/worker/API errors, and retain a known-good rollback target. Provide invited users an onboarding guide and operators a runbook. Complete any public account and policy decisions from Sprint 5 before public release.
+
+**Exit:** The chosen audience can use the hosted product, the operator for each service is known, and the team can recover from a failed run or deployment. Capture pilot feedback as a new backlog.
+
+## Owner decisions and access
+
+Engineering can proceed through Sprints 0–3 while these are decided; Sprint 4 cannot finish without them.
+
+1. **Release target:** private pilot or public release, and initial users.
+2. **Hosting/domains:** location of website and long-running Java backend/worker.
+3. **Database:** local/managed PostgreSQL or Supabase PostgreSQL, with secure connection access. No Supabase project is connected yet.
+4. **Other services:** RabbitMQ/Redis operator and AI/search provider credentials.
+5. **Accounts/data:** invite-only or self-service access, recovery requirements, retention, and backup owner.
+
+Keep credentials out of Git and the browser bundle. Use local/staging substitutes until the decisions are made, and keep unresolved choices visible.

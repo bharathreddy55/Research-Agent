@@ -1,6 +1,6 @@
 # Solutions to the nine build-review comments
 
-Recommendations based on the current repository, updated 27 October 2026. Comments 1, 4, and 5 have focused regression coverage. Comment 2's source grouping is implemented with regression acceptance pending. Comment 3's grounded report path is implemented; semantic support assessment remains open. Comments 6–9 remain a plan. Existing authentication, ownership checks, PDF isolation, cancellation, and terminal commit ordering must be preserved. Budgeting and model pricing are outside scope.
+Recommendations based on the current repository, updated 27 October 2026. Comments 1, 4, 5, and 6 have focused regression coverage. Comment 2's source grouping is implemented with regression acceptance pending. Comment 3's grounded report path is implemented; semantic support assessment remains open. Comments 7–9 remain a plan. Existing authentication, ownership checks, PDF isolation, cancellation, and terminal commit ordering must be preserved. Budgeting and model pricing are outside scope.
 
 ## 1. Unchecked quotations — ReaderAgent
 
@@ -63,6 +63,8 @@ Assume delivery can repeat, including a crash after publish but before marking t
 
 ## 6. Recovery fails healthy jobs — worker ownership and leases
 
+**Implemented 27 October 2026:** Claiming a queued run records a worker UUID, attempt UUID, database-timed heartbeat, and 60-second lease. A separate scheduler renews the lease every 10 seconds during blocking work. Startup and periodic recovery query only expired owned runs and conditionally mark them failed. The worker checks ownership at operation boundaries; final result and failure writes reject stale attempts. A cancelled run stays terminal and can still record usage from its own in-flight attempt. Offline H2 and worker-double tests cover healthy peers, expiry, stale writes, cancellation, and a blocked pipeline heartbeat. Runs already active before these columns were introduced have no attempt identity and are deliberately left untouched; operators must resolve those legacy rows after stopping old workers. Stage checkpoints and automatic resumption are future work. Live PostgreSQL multi-instance verification remains.
+
 Replace the startup-wide failure sweep with claims containing `workerId`, `attemptId`/monotonic fencing token, `leaseExpiresAt`, and `lastHeartbeatAt`. Use database time for expiry comparisons. Heartbeats must run independently of a potentially blocking provider call and update only the current active owner/attempt.
 
 Run a recovery sweep for expired leases only. Acquire recovery ownership atomically. Every checkpoint and final status write must verify the fencing token and preserve cancellation, preventing an expired worker from writing after a replacement starts. A stale worker must stop at its next operation-boundary check.
@@ -82,6 +84,8 @@ Existing overwritten drafts are unrecoverable unless backups contain them. Prese
 **Acceptance:** saving v2 leaves v1 unchanged; concurrent writes cannot duplicate version numbers; version reads and PDF export cannot cross owners.
 
 ## 8. Disconnection treated as completion — frontend and event storage
+
+**Implemented 16 December 2026:** The dashboard keeps connection status separate from run status, retries the stream with capped exponential delay and jitter, and polls the owned run snapshot every 10 seconds. A missed terminal event is recovered from the stored status; saved steps refresh after a gap. Repeated identical live payloads are deduplicated. Session expiry returns to sign-in, and a revoked or missing run stops its stream. Redis Pub/Sub still has no durable event replay, so the UI explicitly warns that live messages may be missing. Browser fault-injection remains to verify; the frontend production build passes.
 
 Separate connection state (`CONNECTING`, `CONNECTED`, `RECONNECTING`, `OFFLINE`) from the run's lifecycle. A transport error must not invoke the terminal-run callback. As an immediate improvement, retain EventSource's native reconnection instead of closing it on every transient error.
 

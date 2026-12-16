@@ -37,6 +37,7 @@ class ResearchWorkerConsumerTest {
     private final AtomicBoolean canClaim = new AtomicBoolean(true);
     private final AtomicBoolean cancelled = new AtomicBoolean(false);
     private final List<String> executionOrder = new ArrayList<>();
+    private java.util.concurrent.CountDownLatch heartbeatObserved = new java.util.concurrent.CountDownLatch(1);
 
     // The Run object the stub orchestrator will return
     private Run stubbedRun;
@@ -59,6 +60,7 @@ class ResearchWorkerConsumerTest {
         executedRunId.set(null);
         dailyCapWouldExceed.set(false);
         canClaim.set(true); cancelled.set(false); executionOrder.clear();
+        heartbeatObserved = new java.util.concurrent.CountDownLatch(1);
 
         // Stub orchestrator — overrides the 5-arg executeRun
         stubOrchestrator = new ResearchOrchestrator(null, null, null, null, null, null, null, null, "./reports") {
@@ -73,11 +75,19 @@ class ResearchWorkerConsumerTest {
 
         // Stub persistence — records what was persisted
         stubPersistenceService = new RunPersistenceService(null, null, null, null, null) {
-            @Override public boolean tryStartRun(String runId) {
-                if (!canClaim.get()) return false;
-                statusUpdates.add(runId + ":RUNNING"); return true;
+            @Override public java.util.Optional<String> claimRun(String runId, String workerId) {
+                if (!canClaim.get()) return java.util.Optional.empty();
+                statusUpdates.add(runId + ":RUNNING"); return java.util.Optional.of("test-attempt");
             }
             @Override public boolean isCancellationRequested(String runId) { return cancelled.get(); }
+            @Override public boolean isLeaseActive(String runId, String attemptId) { return !cancelled.get(); }
+            @Override public boolean heartbeat(String runId, String attemptId) {
+                heartbeatObserved.countDown();
+                return true;
+            }
+            @Override public RunStatus persistRunResult(String runId, String attemptId, Run result) {
+                return persistRunResult(runId, result);
+            }
             @Override public RunStatus persistRunResult(String runId, Run result) {
                 executionOrder.add("persist");
                 RunStatus status = cancelled.get() ? RunStatus.CANCELLED : result.getStatus();
@@ -101,6 +111,7 @@ class ResearchWorkerConsumerTest {
             public void failRun(String runId, String reason) {
                 failedRuns.add(runId);
             }
+            @Override public void failRun(String runId, String attemptId, String reason) { failRun(runId, reason); }
         };
 
         // Stub event publisher — no-op (just needs to not throw)
@@ -243,6 +254,47 @@ class ResearchWorkerConsumerTest {
         new ResearchWorkerConsumer(failing, stubPersistenceService, stubEventPublisher, stubDailySpendCapService)
                 .handleResearchJob(new ResearchJobMessage("failure-cancel", "user-1", "Query", "QUICK", 1500));
         assertThat(executionOrder).doesNotContain("event:FAILED", "event:COMPLETED");
+    }
+
+    @Test
+    void heartbeatContinuesWhilePipelineThreadIsBlocked() throws Exception {
+        java.util.concurrent.CountDownLatch pipelineEntered = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch releasePipeline = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicReference<Throwable> failure = new java.util.concurrent.atomic.AtomicReference<>();
+        ResearchOrchestrator blocked = new ResearchOrchestrator(null, null, null, null, null, null, null, null, "./reports") {
+            @Override public Run executeRun(String id, String query, ResearchDepth depth, long budget,
+                    com.researchagent.agent.RunEventListener listener) {
+                pipelineEntered.countDown();
+                try {
+                    if (!releasePipeline.await(20, java.util.concurrent.TimeUnit.SECONDS))
+                        throw new IllegalStateException("Timed out waiting for test release");
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(e);
+                }
+                return Run.builder().id(id).status(RunStatus.COMPLETED).build();
+            }
+        };
+        ResearchWorkerConsumer consumer = new ResearchWorkerConsumer(
+                blocked, stubPersistenceService, stubEventPublisher, stubDailySpendCapService);
+        Thread worker = new Thread(() -> {
+            try {
+                consumer.handleResearchJob(new ResearchJobMessage("blocked-run", "user-1", "Question", "QUICK", 1500));
+            } catch (Throwable e) {
+                failure.set(e);
+            }
+        });
+        worker.start();
+        try {
+            assertThat(pipelineEntered.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            assertThat(heartbeatObserved.await(15, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            assertThat(worker.isAlive()).isTrue();
+        } finally {
+            releasePipeline.countDown();
+            worker.join(5000);
+        }
+        assertThat(failure.get()).isNull();
+        assertThat(statusUpdates).contains("blocked-run:COMPLETED");
     }
 
 }

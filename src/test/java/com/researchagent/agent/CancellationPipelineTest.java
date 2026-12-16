@@ -38,7 +38,7 @@ class CancellationPipelineTest {
                     : stage.contains("READER") ? "{\"claims\":[]}"
                     : stage.contains("VERIFIER") ? "{\"clusters\":[]}"
                     : stage.contains("REFLECTION") ? "{\"needsRevision\":true,\"critique\":\"Revise\"}"
-                    : "## Findings\nTest evidence [1]";
+                    : "{\"schemaVersion\":\"claim-selections-v1\",\"summaryClaimIds\":[],\"findingClaimIds\":[]}";
             if (stage.contains(cancelAt)) {
                 cancelled.set(true); callsAtCancellation.set(modelCalls.get()); readsAtCancellation.set(reads.get());
             }

@@ -120,6 +120,11 @@ interface StreamEvent {
   ts: string;
 }
 
+type StreamConnection = 'CONNECTING' | 'CONNECTED' | 'RECONNECTING' | 'OFFLINE';
+
+const isTerminalStatus = (status?: string) =>
+  status ? ['COMPLETED', 'FAILED', 'CANCELLED'].includes(status.toUpperCase()) : false;
+
 const AGENT_ORDER = [
   'PLANNER',
   'SEARCHER',
@@ -196,7 +201,7 @@ const runService = {
 
   getRun: async (runId: string) => {
     const res = await sessionFetch(`${API_BASE}/${runId}`);
-    if (!res.ok) throw new Error('Failed to fetch run');
+    if (!res.ok) throw new Error(`Failed to fetch run (${res.status})`);
     return res.json();
   },
 
@@ -235,52 +240,89 @@ const useEventSource = (
   runId: string | null,
   active: boolean,
   onMessage: (data: StreamEvent) => void,
-  onTerminal: (status?: string) => void
+  onTerminal: (status: string) => void,
+  onConnection: (state: StreamConnection) => void,
+  onReconcile: (runId: string, afterGap: boolean) => Promise<void> | void,
 ) => {
   const onMessageRef = useRef(onMessage);
   const onTerminalRef = useRef(onTerminal);
+  const onConnectionRef = useRef(onConnection);
+  const onReconcileRef = useRef(onReconcile);
   onMessageRef.current = onMessage;
   onTerminalRef.current = onTerminal;
+  onConnectionRef.current = onConnection;
+  onReconcileRef.current = onReconcile;
 
   useEffect(() => {
     if (!runId || !active) return;
-
-    const eventSource = new EventSource(`${API_BASE}/${runId}/stream`, { withCredentials: true });
-
-    eventSource.onmessage = (event) => {
-      try {
-        const data: StreamEvent = JSON.parse(event.data);
-        onMessageRef.current(data);
-      } catch (e) {
-        console.warn('Could not parse SSE message:', e);
-      }
+    let disposed = false;
+    let eventSource: EventSource | null = null;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let attempts = 0;
+    let hadGap = false;
+    let reconciling = false;
+    const reconcile = () => {
+      if (disposed || reconciling) return;
+      reconciling = true;
+      Promise.resolve(onReconcileRef.current(runId, hadGap))
+        .then(() => { hadGap = false; })
+        .catch((error) => { console.warn('Run status reconciliation failed:', error); })
+        .finally(() => { reconciling = false; });
+    };
+    const reconnectOnOnline = () => {
+      if (!eventSource && !retryTimer) connect();
     };
 
-    // Custom named events from backend SseEmitter
     const eventTypes = ['PLANNING', 'SEARCHING', 'READING', 'VERIFYING', 'WRITING', 'REFLECTING', 'VALIDATING_CITATIONS', 'COMPLETED', 'FAILED', 'CANCELLED'];
-    eventTypes.forEach((type) => {
-      eventSource.addEventListener(type, (event: any) => {
+    const connect = () => {
+      if (disposed) return;
+      onConnectionRef.current(attempts ? 'RECONNECTING' : 'CONNECTING');
+      const source = new EventSource(`${API_BASE}/${encodeURIComponent(runId)}/stream`, { withCredentials: true });
+      eventSource = source;
+      source.onopen = () => {
+        if (disposed || eventSource !== source) return;
+        attempts = 0;
+        onConnectionRef.current('CONNECTED');
+        reconcile();
+      };
+      source.onmessage = (event) => {
+        try { onMessageRef.current(JSON.parse(event.data) as StreamEvent); }
+        catch (e) { console.warn('Could not parse SSE message:', e); }
+      };
+      eventTypes.forEach((type) => source.addEventListener(type, (event) => {
         try {
-          const data: StreamEvent = JSON.parse(event.data);
+          const data: StreamEvent = JSON.parse((event as MessageEvent).data);
           onMessageRef.current(data);
-
-          if (['COMPLETED', 'FAILED', 'CANCELLED'].includes(type)) {
+          if (isTerminalStatus(type)) {
             onTerminalRef.current(type);
-            eventSource.close();
+            source.close();
           }
         } catch (e) {
           console.warn('Could not parse SSE custom event:', e);
         }
-      });
-    });
-
-    eventSource.onerror = () => {
-      onTerminalRef.current();
-      eventSource.close();
+      }));
+      source.onerror = () => {
+        if (disposed || eventSource !== source) return;
+        source.close();
+        eventSource = null;
+        hadGap = true;
+        onConnectionRef.current(navigator.onLine ? 'RECONNECTING' : 'OFFLINE');
+        reconcile();
+        // One explicit retry policy; closing prevents EventSource's own retry loop.
+        const delay = Math.min(30000, 1000 * 2 ** Math.min(attempts++, 5));
+        retryTimer = setTimeout(() => { retryTimer = undefined; connect(); }, delay + Math.random() * 500);
+      };
     };
-
+    window.addEventListener('online', reconnectOnOnline);
+    connect();
+    // A terminal event can be lost with Redis Pub/Sub. Read the stored run while active.
+    const snapshotTimer = setInterval(reconcile, 10000);
     return () => {
-      eventSource.close();
+      disposed = true;
+      window.removeEventListener('online', reconnectOnOnline);
+      clearInterval(snapshotTimer);
+      if (retryTimer) clearTimeout(retryTimer);
+      eventSource?.close();
     };
   }, [runId, active]);
 };
@@ -358,6 +400,11 @@ function Dashboard() {
   const [currentAgent, setCurrentAgent] = useState<string>('PLANNER');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
+  const [streamConnection, setStreamConnection] = useState<StreamConnection>('CONNECTING');
+  const [streamGap, setStreamGap] = useState(false);
+  const activeRunIdRef = useRef<string | null>(null);
+  activeRunIdRef.current = activeRunId;
+  const seenEventsRef = useRef<Set<string>>(new Set());
 
   // Tabs & Views
   const [activeTab, setActiveTab] = useState<'brief' | 'traces' | 'sources' | 'claims'>('brief');
@@ -380,15 +427,19 @@ function Dashboard() {
     logEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [streamLogs]);
 
-  const isTerminal = (status?: string) =>
-    status ? ['COMPLETED', 'FAILED', 'CANCELLED'].includes(status.toUpperCase()) : false;
+  const isTerminal = isTerminalStatus;
 
   // SSE Hook
   useEventSource(
     activeRunId,
     isStreaming,
     (data) => {
-      setStreamLogs((prev) => [...prev, data]);
+      // The publisher may deliver through Redis and a direct local bridge.
+      const key = JSON.stringify(data);
+      if (seenEventsRef.current.has(key)) return;
+      seenEventsRef.current.add(key);
+      if (seenEventsRef.current.size > 500) seenEventsRef.current.clear();
+      setStreamLogs((prev) => [...prev.slice(-199), data]);
       if (data.agent) setCurrentAgent(data.agent);
 
       if (isTerminal(data.status)) {
@@ -405,7 +456,34 @@ function Dashboard() {
         fetchRunDetails(activeRunId);
         fetchPastRuns();
       }
-    }
+    },
+    setStreamConnection,
+    async (runId, afterGap) => {
+      if (afterGap) setStreamGap(true);
+      try {
+        const run = await runService.getRun(runId) as RunResponse;
+        if (activeRunIdRef.current !== runId) return;
+        setRunData(run);
+        if (isTerminal(run.status)) {
+          setIsStreaming(false);
+          await fetchRunDetails(runId);
+          await fetchPastRuns();
+        } else if (afterGap) {
+          const savedSteps = await runService.getSteps(runId) as StepResponse[];
+          if (activeRunIdRef.current === runId) setTraces(savedSteps);
+        }
+      } catch (e) {
+        if (activeRunIdRef.current === runId && e instanceof Error && /\((403|404)\)$/.test(e.message)) {
+          setIsStreaming(false);
+          setStreamConnection('OFFLINE');
+          setActiveRunId(null);
+          setRunData(null);
+          void fetchPastRuns();
+          return;
+        }
+        throw e;
+      }
+    },
   );
 
   const fetchPastRuns = async () => {
@@ -448,6 +526,9 @@ function Dashboard() {
 
     setIsSubmitting(true);
     setStreamLogs([]);
+    seenEventsRef.current.clear();
+    setStreamGap(false);
+    setStreamConnection('CONNECTING');
     setReport(null);
     setTraces([]);
     setSources([]);
@@ -481,6 +562,9 @@ function Dashboard() {
   const selectPastRun = (runId: string) => {
     setActiveRunId(runId);
     setStreamLogs([]);
+    seenEventsRef.current.clear();
+    setStreamGap(false);
+    setStreamConnection('CONNECTING');
     const past = pastRuns.find((r) => r.id === runId);
     if (past && !isTerminal(past.status)) {
       setIsStreaming(true);
@@ -654,8 +738,9 @@ function Dashboard() {
             <div className="card console-card bg-[#050b14] border border-border-color rounded-xl p-6">
               <div className="console-header flex items-center justify-between mb-3">
                 <h3 className="text-lg font-semibold text-text-h">⚡ Real-time Agent Thought Stream</h3>
-                <span className="live-indicator text-xs font-semibold bg-accent-green/20 text-accent-green px-3 py-1 rounded">LIVE SSE</span>
+                <span role="status" className="live-indicator text-xs font-semibold bg-accent-green/20 text-accent-green px-3 py-1 rounded">{streamConnection === 'CONNECTED' ? 'LIVE' : streamConnection === 'CONNECTING' ? 'CONNECTING' : streamConnection === 'OFFLINE' ? 'OFFLINE — retrying' : 'RECONNECTING'}</span>
               </div>
+              {streamGap && <p role="status" className="text-xs text-text-muted mb-3">Some live messages may have been missed. The run status and saved step trace are refreshed from the server.</p>}
               <div className="console-logs font-mono text-sm flex flex-col gap-1.5 max-h-[220px] overflow-y-auto">
                 {streamLogs.map((log, index) => (
                   <div key={index} className="log-line flex items-start">

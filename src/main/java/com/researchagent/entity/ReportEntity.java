@@ -5,6 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 
 import java.time.Instant;
 
@@ -12,7 +13,7 @@ import java.time.Instant;
 @Table(name = "reports", indexes = {
         @Index(name = "idx_reports_run_id", columnList = "run_id"),
         @Index(name = "idx_reports_version", columnList = "run_id, version")
-})
+}, uniqueConstraints = @UniqueConstraint(name = "uq_reports_run_version", columnNames = {"run_id", "version"}))
 public class ReportEntity {
     @Column(name = "evidence_policy", length = 32)
     private String evidencePolicy;
@@ -20,12 +21,16 @@ public class ReportEntity {
     private String evidenceManifestJson;
     @Column(name = "report_draft_json", columnDefinition = "TEXT")
     private String reportDraftJson;
+    @Column(name = "revision_state", length = 16)
+    private String revisionState;
     public String getEvidencePolicy() { return evidencePolicy; }
     public void setEvidencePolicy(String value) { evidencePolicy = value; }
     public String getEvidenceManifestJson() { return evidenceManifestJson; }
     public void setEvidenceManifestJson(String value) { evidenceManifestJson = value; }
     public String getReportDraftJson() { return reportDraftJson; }
     public void setReportDraftJson(String value) { reportDraftJson = value; }
+    public String getRevisionState() { return revisionState; }
+    public void setRevisionState(String value) { revisionState = value; }
 
     @Id
     @Column(name = "id", length = 64, nullable = false)
@@ -47,7 +52,7 @@ public class ReportEntity {
     private String pdfPath;
 
     @Column(name = "version", nullable = false)
-    private int version; // 1 = draft, 2 = revised (Audit B8)
+    private int version; // Monotonic revision number; existing rows keep their stored number.
 
     @Column(name = "confidence_score")
     private double confidenceScore;

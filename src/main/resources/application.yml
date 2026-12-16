@@ -60,6 +60,8 @@ spring:
 research-agent:
   outbox:
     poll-ms: ${OUTBOX_POLL_MS:2000}
+  worker:
+    recovery-poll-ms: ${WORKER_RECOVERY_POLL_MS:15000}
   evidence:
     publisher-groups-json: ${EVIDENCE_PUBLISHER_GROUPS_JSON:{}}
   auth:

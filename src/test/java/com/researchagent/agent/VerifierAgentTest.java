@@ -17,8 +17,8 @@ class VerifierAgentTest {
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Test
-    @DisplayName("Should mark claim as VERIFIED when corroborated across ≥2 independent domains")
-    void shouldVerifyClaimsAcrossIndependentDomains() {
+    @DisplayName("Different domains alone do not prove claim support or independence")
+    void shouldNotVerifyClaimsFromDomainsAlone() {
         Claim claimA = Claim.builder()
                 .id("c1")
                 .statement("Silicon anodes expanded cycle life to 1000 cycles.")
@@ -71,9 +71,11 @@ class VerifierAgentTest {
         VerifierAgent verifierAgent = new VerifierAgent(stubLlmService, objectMapper);
         VerifierAgent.VerifierResult result = verifierAgent.verifyClaims("run-1", 1, List.of(claimA, claimB), null);
 
-        assertThat(result.getVerifiedClaims()).hasSize(2);
-        assertThat(claimA.getStatus()).isEqualTo(ClaimStatus.VERIFIED);
-        assertThat(claimA.getSupportingDomains()).containsExactlyInAnyOrder("nature.com", "sciencedirect.com");
+        assertThat(result.getVerifiedClaims()).isEmpty();
+        assertThat(result.getUnverifiedClaims()).hasSize(2);
+        assertThat(claimA.getStatus()).isEqualTo(ClaimStatus.UNVERIFIED);
+        assertThat(claimA.getIndependenceStatus()).isEqualTo("MISSING_PROVENANCE");
+        assertThat(claimA.getSupportingDomains()).isEmpty();
     }
 
     @Test

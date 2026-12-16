@@ -14,6 +14,8 @@ The seven-agent pipeline, React dashboard, Java API, local accounts, ownership c
 
 Assumption: one primary developer with owner review and service access. These are effort ranges, not promised calendar dates. Record implementation, offline checks, browser checks, and hosted-service checks separately. A sprint is done only when its exit criteria have evidence.
 
+**Current status:** Sprint 0 is complete for the offline baseline. The committed code passed 151 Java tests with one intentionally skipped legacy benchmark, a local frontend build, and backend/frontend builds from a clean detached worktree. See [the baseline record](SPRINT0_BASELINE.md). Sprint 1 is next; hosted-service and browser gates remain in their assigned sprints.
+
 | Sprint | Effort estimate | Outcome | Depends on |
 | --- | --- | --- | --- |
 | 0. Baseline | 2–3 days | Reproducible, reviewable starting point | Current workspace |

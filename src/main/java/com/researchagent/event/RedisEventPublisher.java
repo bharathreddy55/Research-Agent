@@ -13,13 +13,11 @@ import org.springframework.stereotype.Component;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import com.researchagent.service.RunProgressEventStore;
 
 /**
- * Implements {@link RunEventListener} by publishing run lifecycle events to a
- * per-run Redis Pub/Sub channel: {@code run:{runId}:events}.
- *
- * <p>The SSE endpoint (Sprint 3) will subscribe to this channel and forward
- * each JSON event to the browser via a {@code SseEmitter}.</p>
+ * Persists run lifecycle events, then signals SSE bridges through the
+ * per-run Redis Pub/Sub channel {@code run:{runId}:events}.
  *
  * <p>Event JSON schema:
  * <pre>
@@ -46,25 +44,27 @@ public class RedisEventPublisher implements RunEventListener {
     private final StringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
     private final org.springframework.beans.factory.ObjectProvider<com.researchagent.service.RedisSseBridgeService> sseBridgeProvider;
+    private final RunProgressEventStore eventStore;
 
     public RedisEventPublisher(StringRedisTemplate redisTemplate, ObjectMapper objectMapper) {
-        this(redisTemplate, objectMapper, null);
+        this(redisTemplate, objectMapper, null, null);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
     public RedisEventPublisher(
             @org.springframework.beans.factory.annotation.Autowired(required = false) StringRedisTemplate redisTemplate,
             ObjectMapper objectMapper,
-            org.springframework.beans.factory.ObjectProvider<com.researchagent.service.RedisSseBridgeService> sseBridgeProvider) {
+            org.springframework.beans.factory.ObjectProvider<com.researchagent.service.RedisSseBridgeService> sseBridgeProvider,
+            RunProgressEventStore eventStore) {
         this.redisTemplate = redisTemplate;
         this.objectMapper = objectMapper;
         this.sseBridgeProvider = sseBridgeProvider;
+        this.eventStore = eventStore;
     }
 
     /**
-     * Publishes a JSON event to the Redis channel for {@code runId}.
-     * Implements the {@link RunEventListener} 7-arg signature — status and
-     * agent enums are serialized as their {@code name()} strings.
+     * Commits a JSON event before signaling the Redis channel for {@code runId}.
+     * Status and agent enums are serialized as their {@code name()} strings.
      */
     @Override
     public void onEvent(String runId, RunStatus status, AgentType agent, String message,
@@ -72,7 +72,8 @@ public class RedisEventPublisher implements RunEventListener {
         String channel = CHANNEL_PREFIX + runId + CHANNEL_SUFFIX;
         String agentName  = agent  != null ? agent.name()  : "SYSTEM";
         String statusName = status != null ? status.name() : "UNKNOWN";
-        String payload = buildPayload(runId, statusName, agentName, message, tokensIn, tokensOut, costPaise);
+        Map<String, Object> fields = buildFields(runId, statusName, agentName, message, tokensIn, tokensOut, costPaise);
+        String payload = eventStore == null ? buildPayload(fields) : eventStore.append(runId, fields);
         if (payload == null) return;
         try {
             if (redisTemplate != null) {
@@ -80,12 +81,12 @@ public class RedisEventPublisher implements RunEventListener {
                 log.debug("Published event to {} — agent={} msg={}", channel, agentName, message);
             }
         } catch (Exception e) {
-            // Non-fatal: SSE is best-effort; do not fail the worker task
+            // The event is already durable; the bridge also polls for missed signals.
             log.warn("Failed to publish Redis event for run {} agent {}: {}", runId, agentName, e.getMessage());
         }
 
         try {
-            com.researchagent.service.RedisSseBridgeService sseBridge = sseBridgeProvider.getIfAvailable();
+            com.researchagent.service.RedisSseBridgeService sseBridge = sseBridgeProvider == null ? null : sseBridgeProvider.getIfAvailable();
             if (sseBridge != null) {
                 sseBridge.forwardPayload(payload);
             }
@@ -96,7 +97,7 @@ public class RedisEventPublisher implements RunEventListener {
     // Helpers
     // -------------------------------------------------------------------------
 
-    private String buildPayload(String runId, String status, String agent, String message,
+    private Map<String, Object> buildFields(String runId, String status, String agent, String message,
                                 int tokensIn, int tokensOut, long costPaise) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("runId",     runId);
@@ -107,10 +108,14 @@ public class RedisEventPublisher implements RunEventListener {
         payload.put("tokensOut", tokensOut);
         payload.put("costPaise", costPaise);
         payload.put("ts",        Instant.now().toString());
+        return payload;
+    }
+
+    private String buildPayload(Map<String, Object> payload) {
         try {
             return objectMapper.writeValueAsString(payload);
         } catch (JsonProcessingException e) {
-            log.error("Cannot serialize Redis event for run {}: {}", runId, e.getMessage());
+            log.error("Cannot serialize Redis event: {}", e.getMessage());
             return null;
         }
     }

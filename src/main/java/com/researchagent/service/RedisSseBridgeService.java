@@ -2,8 +2,12 @@ package com.researchagent.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.researchagent.security.SessionStreams;
+import jakarta.annotation.PostConstruct;
+import jakarta.servlet.http.HttpSession;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.connection.Message;
 import org.springframework.data.redis.connection.MessageListener;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
@@ -12,10 +16,6 @@ import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
-
-import jakarta.annotation.PostConstruct;
-import jakarta.servlet.http.HttpSession;
-import com.researchagent.security.SessionStreams;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -23,25 +23,38 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-/**
- * Redis Pub/Sub to SSE streaming bridge (Audit A1).
- *
- * <p>Receives real-time JSON agent execution events from Redis channels {@code run:*:events}
- * and fans them out to connected browser {@link SseEmitter} clients.</p>
- */
+/** Redis is a wake-up signal; replay and delivery use committed database events. */
 @Service
 public class RedisSseBridgeService implements MessageListener {
-
     private static final Logger log = LoggerFactory.getLogger(RedisSseBridgeService.class);
-    private static final Long SSE_TIMEOUT_MS = 30 * 60 * 1000L; // 30 minutes
+    private static final Long SSE_TIMEOUT_MS = 30 * 60 * 1000L;
+    private static final int PAGE_SIZE = 200;
 
-    private final Map<String, List<SseEmitter>> activeEmitters = new ConcurrentHashMap<>();
+    private static final class Client {
+        final SseEmitter emitter;
+        final String userId;
+        long cursor;
+        boolean closed;
+        Client(SseEmitter emitter, String userId, long cursor) {
+            this.emitter = emitter; this.userId = userId; this.cursor = cursor;
+        }
+    }
+
+    private final Map<String, List<Client>> activeEmitters = new ConcurrentHashMap<>();
     private final ObjectMapper objectMapper;
     private final RedisConnectionFactory connectionFactory;
+    private final RunProgressEventStore store;
 
     public RedisSseBridgeService(ObjectMapper objectMapper, RedisConnectionFactory connectionFactory) {
+        this(objectMapper, connectionFactory, null);
+    }
+
+    @Autowired
+    public RedisSseBridgeService(ObjectMapper objectMapper, RedisConnectionFactory connectionFactory,
+                                 RunProgressEventStore store) {
         this.objectMapper = objectMapper;
         this.connectionFactory = connectionFactory;
+        this.store = store;
     }
 
     @PostConstruct
@@ -53,132 +66,144 @@ public class RedisSseBridgeService implements MessageListener {
                 container.addMessageListener(this, new PatternTopic("run:*:events"));
                 container.afterPropertiesSet();
                 container.start();
-                log.info("Redis SSE MessageListenerContainer initialized for pattern 'run:*:events'");
             }
         } catch (Exception e) {
-            log.warn("Could not register Redis message listener (Redis may be offline or mocked): {}", e.getMessage());
+            log.warn("Could not register Redis event wake-up listener: {}", e.getMessage());
         }
     }
 
-    /**
-     * Registers a new SSE client for a specific runId.
-     */
-    public SseEmitter registerClient(String runId) {
-        return registerClient(runId, null);
-    }
-
+    /** Compatibility entry points for isolated tests; production supplies an owner and cursor. */
+    public SseEmitter registerClient(String runId) { return registerClient(runId, null); }
     public SseEmitter registerClient(String runId, HttpSession session) {
+        return registerClient(runId, session, null, 0);
+    }
+
+    public SseEmitter registerClient(String runId, HttpSession session, String userId, long after) {
+        if (store != null) store.replay(runId, userId, after, 1); // validate ownership and cursor before opening
         SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MS);
+        Client client = new Client(emitter, userId, after);
         Runnable detachSession = session == null ? () -> {} : SessionStreams.attach(session, emitter);
-        activeEmitters.computeIfAbsent(runId, k -> new CopyOnWriteArrayList<>()).add(emitter);
-
-        // Spring 6.1 has one callback per lifecycle event; combine both cleanups.
-        Runnable cleanup = () -> {
-            removeEmitter(runId, emitter);
-            detachSession.run();
-        };
+        activeEmitters.computeIfAbsent(runId, key -> new CopyOnWriteArrayList<>()).add(client);
+        Runnable cleanup = () -> { removeClient(runId, client); detachSession.run(); };
         emitter.onCompletion(cleanup);
-        emitter.onTimeout(() -> {
-            log.debug("SSE timeout for run {}", runId);
-            cleanup.run();
-        });
-        emitter.onError(e -> {
-            log.debug("SSE error for run {}: {}", runId, e.getMessage());
-            cleanup.run();
-        });
-
-        // Send initial connection event
+        emitter.onTimeout(cleanup);
+        emitter.onError(error -> cleanup.run());
         try {
-            emitter.send(SseEmitter.event()
-                    .name("CONNECTED")
-                    .data("{\"runId\":\"" + runId + "\",\"message\":\"Connected to live agent stream\"}"));
-        } catch (IOException e) {
-            log.warn("Failed to send initial SSE connected event for run {}: {}", runId, e.getMessage());
+            emitter.send(SseEmitter.event().name("CONNECTED").data("{\"message\":\"Connected to progress stream\"}"));
+            if (store != null) {
+                drain(runId, client);
+                if (!client.closed) emitter.send(SseEmitter.event().name("REPLAYED")
+                        .data("{\"message\":\"Saved progress caught up\"}"));
+            }
+        } catch (Exception error) {
             cleanup.run();
-            emitter.complete();
+            emitter.completeWithError(error);
         }
-
-        log.info("Registered new SSE client for run {} (total active for run: {})",
-                runId, activeEmitters.getOrDefault(runId, List.of()).size());
         return emitter;
     }
 
-    /**
-     * Handles inbound Redis pub/sub messages.
-     */
     @Override
     public void onMessage(Message message, byte[] pattern) {
-        String body = new String(message.getBody(), StandardCharsets.UTF_8);
-        forwardPayload(body);
+        forwardPayload(new String(message.getBody(), StandardCharsets.UTF_8));
     }
 
-    /**
-     * Forwards an event payload directly to registered clients (used by Redis listener or direct broadcast).
-     */
     public void forwardPayload(String payloadJson) {
         try {
             JsonNode node = objectMapper.readTree(payloadJson);
-            String runId = node.has("runId") ? node.get("runId").asText() : null;
+            String runId = node.path("runId").asText(null);
             if (runId == null) return;
-
-            List<SseEmitter> emitters = activeEmitters.get(runId);
-            if (emitters == null || emitters.isEmpty()) return;
-
-            String status = node.has("status") ? node.get("status").asText() : "EVENT";
-            boolean isTerminal = "COMPLETED".equalsIgnoreCase(status) ||
-                    "FAILED".equalsIgnoreCase(status) ||
-                    "CANCELLED".equalsIgnoreCase(status);
-
-            for (SseEmitter emitter : emitters) {
-                try {
-                    emitter.send(SseEmitter.event()
-                            .name(status)
-                            .data(payloadJson));
-                    if (isTerminal) {
-                        emitter.complete();
-                    }
-                } catch (Exception e) {
-                    log.debug("Error delivering SSE to emitter for run {}: {}", runId, e.getMessage());
-                    removeEmitter(runId, emitter);
-                }
+            for (Client client : activeEmitters.getOrDefault(runId, List.of())) {
+                if (store != null) drain(runId, client);
+                else sendLegacy(runId, client, payloadJson, node.path("status").asText("EVENT"));
             }
-
-            if (isTerminal) {
-                activeEmitters.remove(runId);
-            }
-        } catch (Exception e) {
-            log.warn("Failed to parse and forward SSE payload: {}", e.getMessage());
+        } catch (Exception error) {
+            log.warn("Could not forward event wake-up: {}", error.getMessage());
         }
     }
 
-    /**
-     * Periodic heartbeat to keep connections open across proxies.
-     */
-    @Scheduled(fixedRate = 15000)
+    private void drain(String runId, Client client) {
+        synchronized (client) {
+            if (client.closed) return;
+            try {
+                for (;;) {
+                    var replay = store.replay(runId, client.userId, client.cursor, PAGE_SIZE);
+                    if (replay.gap()) {
+                        client.emitter.send(SseEmitter.event().name("GAP").data("{\"message\":\"Some saved progress events are unavailable\"}"));
+                        // Resume at the first retained event. A fully expired history advances to latest.
+                        if (replay.events().isEmpty()) client.cursor = replay.latestSequence();
+                        else client.cursor = replay.events().getFirst().getSequence() - 1;
+                    }
+                    for (var event : replay.events()) {
+                        if (event.getSequence() <= client.cursor) continue;
+                        JsonNode payload = objectMapper.readTree(event.getPayloadJson());
+                        String status = payload.path("status").asText("EVENT");
+                        client.emitter.send(SseEmitter.event().id(Long.toString(event.getSequence()))
+                                .name(status).data(event.getPayloadJson()));
+                        client.cursor = event.getSequence();
+                        if (isTerminal(status)) {
+                            client.closed = true;
+                            client.emitter.complete();
+                            removeClient(runId, client);
+                            return;
+                        }
+                    }
+                    if (replay.events().size() < PAGE_SIZE) return;
+                }
+            } catch (Exception error) {
+                log.debug("Closing progress stream for run {}: {}", runId, error.getMessage());
+                client.closed = true;
+                removeClient(runId, client);
+                client.emitter.completeWithError(error);
+            }
+        }
+    }
+
+    private void sendLegacy(String runId, Client client, String payload, String status) {
+        synchronized (client) {
+            if (client.closed) return;
+            try {
+                client.emitter.send(SseEmitter.event().name(status).data(payload));
+                if (isTerminal(status)) {
+                    client.closed = true;
+                    client.emitter.complete();
+                    removeClient(runId, client);
+                }
+            } catch (IOException error) {
+                client.closed = true;
+                removeClient(runId, client);
+                client.emitter.completeWithError(error);
+            }
+        }
+    }
+
+    private static boolean isTerminal(String status) {
+        return "COMPLETED".equalsIgnoreCase(status) || "FAILED".equalsIgnoreCase(status)
+                || "CANCELLED".equalsIgnoreCase(status);
+    }
+
+    @Scheduled(fixedRate = 5000)
     public void sendHeartbeats() {
-        activeEmitters.forEach((runId, emitters) -> {
-            for (SseEmitter emitter : emitters) {
-                try {
-                    emitter.send(SseEmitter.event().comment("ping"));
-                } catch (Exception e) {
-                    removeEmitter(runId, emitter);
+        activeEmitters.forEach((runId, clients) -> {
+            for (Client client : clients) {
+                if (store != null) drain(runId, client); // catches missed Redis wake-ups
+                synchronized (client) {
+                    if (client.closed) continue;
+                    try { client.emitter.send(SseEmitter.event().comment("ping")); }
+                    catch (Exception error) { removeClient(runId, client); client.closed = true; }
                 }
             }
         });
     }
 
-    private void removeEmitter(String runId, SseEmitter emitter) {
-        List<SseEmitter> list = activeEmitters.get(runId);
-        if (list != null) {
-            list.remove(emitter);
-            if (list.isEmpty()) {
-                activeEmitters.remove(runId);
-            }
+    private void removeClient(String runId, Client client) {
+        List<Client> clients = activeEmitters.get(runId);
+        if (clients != null) {
+            clients.remove(client);
+            if (clients.isEmpty()) activeEmitters.remove(runId, clients);
         }
     }
 
     public int getActiveClientCount(String runId) {
-        List<SseEmitter> list = activeEmitters.get(runId);
-        return list != null ? list.size() : 0;
+        return activeEmitters.getOrDefault(runId, List.of()).size();
     }
 }

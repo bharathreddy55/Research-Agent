@@ -8,7 +8,7 @@ Updated 16 December 2026. This replaces the older checklist that marked the prot
 
 **Public release:** The pilot criteria plus an owner-approved account lifecycle, controlled migrations, backups and restore practice, monitoring, security review, and a release/rollback procedure. Public sign-up is a product decision; invite-only access can also be a deliberate public-release policy.
 
-The seven-agent pipeline, React dashboard, Java API, local accounts, ownership checks, PDF isolation, outbox, worker lease, cancellation, report revisions, and reconnecting progress UI exist in the workspace. Some changes are still uncommitted. Quotation matching does not establish factual support or source independence. Redis Pub/Sub cannot replay missed individual messages.
+The seven-agent pipeline, React dashboard, Java API, local accounts, ownership checks, PDF isolation, outbox, worker lease, cancellation, report revisions, and reconnecting progress UI exist in the workspace. Quotation matching does not establish factual support or source independence. Ordered progress events now persist in PostgreSQL and replay through authorized SSE cursors; browser and hosted-service verification remain open.
 
 ## Sequence
 
@@ -19,6 +19,8 @@ Assumption: one primary developer with owner review and service access. These ar
 **Sprint 1 update:** Source-family and evidence-label implementation has offline acceptance: 158 Java tests passed with the then-skipped legacy benchmark, and the frontend build passed. See [the evidence record](SPRINT1_EVIDENCE.md). Browser, real-report PDF, and hosted-service acceptance remain for Sprint 6.
 
 **Sprint 2 update:** The old mock benchmark is removed. [Versioned synthetic fixtures](evaluation/v1/README.md) now reproduce quotation, citation, selection, and uncertainty checks without network access. They are harness validation, not a real-world accuracy estimate. See [the evaluation record](SPRINT2_EVALUATION.md). A reviewed live-provider dataset is still needed for the Sprint 6 acceptance gate. Sprint 3 durable progress is next.
+
+**Sprint 3 update:** PostgreSQL now stores ordered run progress with cursor-based replay. Redis is a wake-up signal, and streams poll the event log to recover missed signals. The frontend sends its last sequence after reconnecting and shows a gap only when retained events are gone. See [the progress record](SPRINT3_PROGRESS.md). Browser fault and hosted multi-instance checks remain open; Sprint 4 service integration is next.
 
 | Sprint | Effort estimate | Outcome | Depends on |
 | --- | --- | --- | --- |

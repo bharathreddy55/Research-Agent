@@ -61,6 +61,9 @@ public class RunEntity {
     @Column(name = "lease_expires_at")
     private Instant leaseExpiresAt;
 
+    @Column(name = "last_event_sequence", nullable = false)
+    private long lastEventSequence;
+
     public RunEntity() {}
 
     public String getId() { return id; }
@@ -106,4 +109,6 @@ public class RunEntity {
     public void setLastHeartbeatAt(Instant lastHeartbeatAt) { this.lastHeartbeatAt = lastHeartbeatAt; }
     public Instant getLeaseExpiresAt() { return leaseExpiresAt; }
     public void setLeaseExpiresAt(Instant leaseExpiresAt) { this.leaseExpiresAt = leaseExpiresAt; }
+    public long getLastEventSequence() { return lastEventSequence; }
+    public void setLastEventSequence(long lastEventSequence) { this.lastEventSequence = lastEventSequence; }
 }

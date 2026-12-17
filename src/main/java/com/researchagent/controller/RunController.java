@@ -6,6 +6,7 @@ import com.researchagent.entity.SourceEntity;
 import com.researchagent.service.PdfReportService;
 import com.researchagent.service.RedisSseBridgeService;
 import com.researchagent.service.RunService;
+import com.researchagent.security.CurrentUser;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
@@ -70,9 +71,19 @@ public class RunController {
      * Server-Sent Events endpoint streaming live agent thought and progress events.
      */
     @GetMapping(value = "/{id}/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter streamRunEvents(@PathVariable String id, HttpSession session) {
+    public SseEmitter streamRunEvents(@PathVariable String id, HttpSession session,
+                                     @RequestParam(required = false) String after) {
         runService.assertOwnership(id);
-        return sseBridgeService.registerClient(id, session);
+        long cursor = 0;
+        if (after != null) {
+            if (!after.matches("0|[1-9][0-9]{0,18}"))
+                throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid event cursor");
+            try { cursor = Long.parseLong(after); }
+            catch (NumberFormatException ex) {
+                throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid event cursor");
+            }
+        }
+        return sseBridgeService.registerClient(id, session, CurrentUser.requireId(), cursor);
     }
 
     /**

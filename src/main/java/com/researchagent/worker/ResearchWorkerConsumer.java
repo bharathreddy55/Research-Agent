@@ -113,8 +113,7 @@ public class ResearchWorkerConsumer {
             ResearchDepth depth = parseDepth(message.getDepth());
 
             // 2. Execute the full 7-agent pipeline with the worker-assigned runId.
-            //    eventPublisher is our RunEventListener — each agent step fires onEvent(),
-            //    which publishes to Redis run:{runId}:events for SSE forwarding.
+            //    eventPublisher saves each step to the event log, then signals SSE bridges.
             Run completedRun;
             RunControl.checkActive();
             completedRun = orchestrator.executeRun(

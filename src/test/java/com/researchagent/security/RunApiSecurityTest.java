@@ -161,6 +161,18 @@ class RunApiSecurityTest {
     }
 
     @Test
+    void streamRejectsMalformedCursorAndOtherUsersRun() throws Exception {
+        MockHttpSession session = login("alice");
+        for (String cursor : List.of("-1", "1x", "01", "9223372036854775808")) {
+            mvc.perform(get("/api/runs/alice-run/stream").param("after", cursor).session(session))
+                    .andExpect(status().isBadRequest());
+        }
+        mvc.perform(get("/api/runs/bob-run/stream").param("after", "1").session(session))
+                .andExpect(status().isNotFound());
+        assertThat(context.getBean(RedisSseBridgeService.class).getActiveClientCount("alice-run")).isZero();
+    }
+
+    @Test
     void sessionExpirationAndNewLoginCloseOldStreams() throws Exception {
         MockHttpSession session = login("alice");
         MvcResult stream = mvc.perform(get("/api/runs/alice-run/stream").session(session))

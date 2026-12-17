@@ -85,7 +85,7 @@ Spring Boot Java API (backend) ---- PostgreSQL (saved tasks and evidence)
 
 **Backend to database:** Only the Java backend connects to PostgreSQL. The browser does not connect directly to the database. The backend stores tasks, sources, saved extracted page text, claims, traces, report versions, and queue intent. The current application uses Java database entities and Hibernate's schema update setting; a production release needs controlled migrations and backups.
 
-**Queue and live updates:** RabbitMQ holds research jobs for the worker. Redis carries live progress messages to open browser pages. These services have different jobs; a PostgreSQL service such as Supabase does not replace them. The browser now reconnects after a network drop and checks the saved run status and step trace. Redis Pub/Sub messages are not a durable replay history, so individual live messages can still be missed; the page labels that gap.
+**Queue and live updates:** RabbitMQ holds research jobs for the worker. PostgreSQL now saves ordered progress events for each run. Redis tells open browser streams when to read those committed events; the browser also checks the database through the API after reconnecting. These services have different jobs. Progress events for finished runs are retained for seven days, while active-run events remain until the run finishes. If older history has expired, the page shows a gap and refreshes the saved run state and step trace. Existing PostgreSQL installations need migration `008_run_progress_events.sql` before deploying this change.
 
 ## 6. The developer's connection checklist
 
@@ -119,7 +119,7 @@ Supabase **Auth** is a separate product and is not used by this application. Con
 
 **Still open before claiming a reliable public service:**
 
-- Live progress now reconnects and recovers the saved run status and steps, but Redis Pub/Sub cannot replay missed individual messages. Durable, ordered event storage is still to be built if complete live-message history is required.
+- Live progress now replays committed, ordered PostgreSQL events after a disconnect. Redis signals new events, and periodic database reads cover missed signals. Browser fault testing and hosted multi-instance verification remain to be done.
 - The dashboard, API, and PDF now label current reports as quotation-origin checked and older reports as unassessed. This still does not prove source independence, semantic support, or factual truth; those assessments remain future work.
 - The older README's unsupported benchmark percentages have been withdrawn. A reproducible synthetic-fixture evaluation now checks selected evidence paths, but no reviewed live-provider dataset exists yet. Real-world research accuracy remains unmeasured.
 - Live multi-instance PostgreSQL/RabbitMQ behavior, browser behavior, hosted provider access, and deployment recovery still need acceptance checks.

@@ -25,8 +25,10 @@ graph TD
     Orchestrator <-->|Web Search| Search[Tavily API / Fallback]
     Orchestrator <-->|SSRF Guard| SafeReader[SafeWebReader Jsoup]
     Worker -->|Persist Runs/Steps| Postgres
-    Worker -->|Publish Progress| Redis[(Redis Pub/Sub)]
-    Redis -->|SSE Events| API
+    Worker -->|Commit ordered progress| Postgres
+    Worker -->|Signal new event| Redis[(Redis Pub/Sub)]
+    Redis -->|Wake stream| API
+    API -->|Replay committed events| Postgres
 ```
 
 ---
@@ -36,6 +38,10 @@ graph TD
 Creating a run commits its database row and a `research_job_outbox` intent in one transaction. A scheduled dispatcher claims committed intents, publishes persistent messages, and marks them sent only after RabbitMQ confirms delivery and does not return the message as unroutable. Failed attempts remain in the outbox with backoff; expired publication claims can be reclaimed after a restart. The RabbitMQ message ID is the run ID, and the worker's locked run-status transition prevents duplicate messages from starting an already claimed or completed run.
 
 Set `OUTBOX_POLL_MS` to change the dispatcher interval (default 2000 ms). Outbox rows remain in the database after delivery for audit. This provides recoverable, at-least-once publication; a crash after broker acceptance and before marking the row sent can produce a duplicate message. Offline tests cover rollback, commit visibility, retry, expired-claim recovery, routing/confirmation failure, and duplicate worker claims. PostgreSQL and live RabbitMQ behavior still need deployment verification.
+
+### Durable progress replay
+
+Each progress event commits to `run_progress_events` with a sequence allocated under the run row lock. Redis signals SSE servers to fetch committed events; periodic database reads also recover missed signals. `GET /api/runs/{id}/stream?after=N` checks run ownership and validates the cursor, then replays later events in order. The browser carries its last sequence across reconnects and ignores duplicate delivery. The stream emits `GAP` if saved history has a missing sequence and checks ownership on every replay read. Finished-run events expire after seven days; active-run events remain. Apply [migration 008](scripts/migrations/008_run_progress_events.sql) to existing PostgreSQL databases before deploying. Browser fault and hosted multi-instance behavior still require acceptance checks.
 
 ### Worker ownership and recovery
 

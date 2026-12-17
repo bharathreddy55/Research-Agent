@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | Frontend TypeScript and production build | Passed | Does not exercise the browser or backend. |
 | Frontend Oxlint | Passed with no warnings | Static checks only. |
+| Paginated history change | Frontend production build and lint passed; Java package and `RunServiceTest` passed | Interaction with more than 20 saved runs has not been checked in a browser. |
 | Java regression suite after failure handling fix | 168 tests, 0 failures, 0 errors | Tests do not replace a hosted run. |
 | Saved fixture evaluation | Passed: 7 synthetic cases; 6 quote matches, 5 valid rendered selections, 2 exact selections, 3 uncertainty labels | Hand-authored fixtures, not real-provider accuracy. |
 | Local Compose startup | PostgreSQL 16, RabbitMQ, Redis, backend, and frontend started with disposable credentials; Flyway applied V1–V4 on a fresh database | Local HTTP stack with an explicit mock LLM; not hosted HTTPS or real-provider acceptance. |
@@ -25,6 +26,8 @@ The frontend review fixed a stale run-detail response replacing the currently se
 The local browser review also exposed a failed-run empty state that claimed a report was still generating. The frontend now distinguishes failed, cancelled, completed-without-report, and in-progress runs. The worker now maps unexpected exceptions to a fixed public failure reason so exception text is not stored or sent in progress events; a regression test uses a secret-like exception message.
 
 The broker recovery check exposed private research queries in worker and search logs. Worker, search, web-reader, event publisher, PDF, planner, SSE bridge, and monitor logs now omit query text, full URLs, event text, and raw exception messages. Web-reader failure responses and unexpected worker failures use fixed messages; regression tests cover exception text in both paths.
+
+The dashboard now exposes older run history through a paginated “Load older runs” control, deduplicates rows when a new run shifts page boundaries, and reports history loading errors with a retry action. The backend orders equal timestamps by run ID for stable pagination. Browser verification of this interaction remains pending.
 
 ## Staging acceptance matrix
 

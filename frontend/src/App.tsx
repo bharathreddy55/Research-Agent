@@ -134,6 +134,12 @@ const AGENT_ORDER = [
 ];
 
 const API_BASE = `${API_ORIGIN}/api/runs`;
+const HISTORY_PAGE_SIZE = 20;
+
+const mergeRuns = (newRuns: RunResponse[], existing: RunResponse[]) => {
+  const seen = new Set(newRuns.map(run => run.id));
+  return [...newRuns, ...existing.filter(run => !seen.has(run.id))];
+};
 
 const safeExternalUrl = (value: string): string | null => {
   try {
@@ -183,7 +189,7 @@ const MarkdownRenderer = ({ content }: { content: string }) => (
 
 // API Service Functions
 const runService = {
-  listRuns: async (page: number = 0, size: number = 20) => {
+  listRuns: async (page: number = 0, size: number = HISTORY_PAGE_SIZE): Promise<RunResponse[]> => {
     const res = await sessionFetch(`${API_BASE}?page=${page}&size=${size}`);
     if (!res.ok) throw new Error('Failed to fetch runs');
     return res.json();
@@ -454,6 +460,11 @@ function Dashboard() {
   const [sources, setSources] = useState<SourceEntity[]>([]);
   const [claims, setClaims] = useState<ClaimEntity[]>([]);
   const [pastRuns, setPastRuns] = useState<RunResponse[]>([]);
+  const [nextHistoryPage, setNextHistoryPage] = useState(1);
+  const [hasMoreHistory, setHasMoreHistory] = useState(false);
+  const [historyBusy, setHistoryBusy] = useState(true);
+  const [historyError, setHistoryError] = useState('');
+  const historyRequestPending = useRef(false);
   const [showDraftDiff, setShowDraftDiff] = useState(false);
 
   const logEndRef = useRef<HTMLDivElement>(null);
@@ -462,7 +473,18 @@ function Dashboard() {
 
   // Load past runs on startup
   useEffect(() => {
-    runService.listRuns().then(setPastRuns).catch(console.warn);
+    let active = true;
+    runService.listRuns(0).then(data => {
+      if (!active) return;
+      setPastRuns(data);
+      setHasMoreHistory(data.length === HISTORY_PAGE_SIZE);
+      setHistoryError('');
+    }).catch(() => {
+      if (active) setHistoryError('Could not load run history. Try again.');
+    }).finally(() => {
+      if (active) setHistoryBusy(false);
+    });
+    return () => { active = false; };
   }, []);
 
   // Auto-scroll logs
@@ -530,10 +552,32 @@ function Dashboard() {
 
   async function fetchPastRuns() {
     try {
-      const data = await runService.listRuns();
-      setPastRuns(data);
-    } catch (e) {
-      console.warn('Could not fetch past runs:', e);
+      const data = await runService.listRuns(0);
+      setPastRuns(previous => mergeRuns(data, previous));
+      if (nextHistoryPage === 1) setHasMoreHistory(data.length === HISTORY_PAGE_SIZE);
+      setHistoryError('');
+    } catch {
+      setHistoryError('Could not load run history. Try again.');
+    } finally {
+      setHistoryBusy(false);
+    }
+  }
+
+  async function loadMoreHistory() {
+    if (historyRequestPending.current || !hasMoreHistory) return;
+    historyRequestPending.current = true;
+    setHistoryBusy(true);
+    setHistoryError('');
+    try {
+      const data = await runService.listRuns(nextHistoryPage);
+      setPastRuns(previous => mergeRuns(previous, data));
+      setNextHistoryPage(page => page + 1);
+      setHasMoreHistory(data.length === HISTORY_PAGE_SIZE);
+    } catch {
+      setHistoryError('Could not load older runs. Try again.');
+    } finally {
+      historyRequestPending.current = false;
+      setHistoryBusy(false);
     }
   }
 
@@ -715,7 +759,9 @@ function Dashboard() {
           <div className="card history-card bg-bg-card border border-border-color rounded-xl p-6 mb-6">
             <h3 className="card-title text-lg font-semibold text-text-h mb-4">Past Runs</h3>
             <div className="history-list flex flex-col gap-2 max-h-[320px] overflow-y-auto">
-              {pastRuns.length === 0 ? (
+              {pastRuns.length === 0 && historyBusy ? (
+                <p role="status" className="empty-msg text-center text-text-muted py-4">Loading run history…</p>
+              ) : pastRuns.length === 0 && !historyError ? (
                 <p className="empty-msg text-center text-text-muted py-4">No prior runs recorded yet.</p>
               ) : (
                 pastRuns.map((r) => (
@@ -737,6 +783,17 @@ function Dashboard() {
                 ))
               )}
             </div>
+            {historyError && <p role="alert" className="mt-3 text-sm text-accent-red">{historyError}</p>}
+            {pastRuns.length === 0 && historyError && (
+              <button type="button" className="mt-3 w-full rounded-lg border border-border-color px-4 py-2 text-sm hover:bg-bg-card-hover" onClick={() => void fetchPastRuns()} disabled={historyBusy}>
+                Retry history
+              </button>
+            )}
+            {hasMoreHistory && pastRuns.length > 0 && (
+              <button type="button" className="mt-3 w-full rounded-lg border border-border-color px-4 py-2 text-sm hover:bg-bg-card-hover disabled:opacity-60" onClick={() => void loadMoreHistory()} disabled={historyBusy}>
+                {historyBusy ? 'Loading older runs…' : 'Load older runs'}
+              </button>
+            )}
           </div>
         </aside>
 

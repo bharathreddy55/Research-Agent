@@ -105,7 +105,8 @@ public class RunService {
      */
     @Transactional(readOnly = true)
     public List<RunResponse> listRuns(int page, int size) {
-        Pageable pageable = PageRequest.of(Math.max(0, page), Math.min(100, Math.max(1, size)), Sort.by("startedAt").descending());
+        Pageable pageable = PageRequest.of(Math.max(0, page), Math.min(100, Math.max(1, size)),
+                Sort.by(Sort.Order.desc("startedAt"), Sort.Order.desc("id")));
         Page<RunEntity> runPage = runRepository.findByUserId(CurrentUser.requireId(), pageable);
         return runPage.stream().map(this::mapToRunResponse).collect(Collectors.toList());
     }

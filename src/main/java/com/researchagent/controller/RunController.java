@@ -105,6 +105,12 @@ public class RunController {
         return ResponseEntity.ok(runService.getReport(id, version));
     }
 
+    /** Lists the saved report versions available to the signed-in run owner. */
+    @GetMapping("/{id}/report/versions")
+    public ResponseEntity<List<Integer>> listReportVersions(@PathVariable String id) {
+        return ResponseEntity.ok(runService.listReportVersions(id));
+    }
+
     /**
      * GET /api/runs/{id}/trace
      * Returns full step-by-step trace with prompt, LLM response, tokens, and duration.

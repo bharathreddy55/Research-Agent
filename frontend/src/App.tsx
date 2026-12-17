@@ -223,9 +223,16 @@ const runService = {
     if (!res.ok) throw new Error('Failed to cancel run');
   },
 
-  getReport: async (runId: string) => {
-    const res = await sessionFetch(`${API_BASE}/${runId}/report`);
+  getReport: async (runId: string, version: number | null = null): Promise<ReportResponse> => {
+    const suffix = version == null ? '' : `?version=${version}`;
+    const res = await sessionFetch(`${API_BASE}/${runId}/report${suffix}`);
+    if (res.status === 404) throw new Error('Report not found');
     if (!res.ok) throw new Error('Failed to fetch report');
+    return res.json();
+  },
+  getReportVersions: async (runId: string): Promise<number[]> => {
+    const res = await sessionFetch(`${API_BASE}/${runId}/report/versions`);
+    if (!res.ok) throw new Error('Failed to fetch report versions');
     return res.json();
   },
 
@@ -456,6 +463,12 @@ function Dashboard() {
   // Tabs & Views
   const [activeTab, setActiveTab] = useState<'brief' | 'traces' | 'sources' | 'claims'>('brief');
   const [report, setReport] = useState<ReportResponse | null>(null);
+  const [reportVersions, setReportVersions] = useState<number[]>([]);
+  const [selectedReportVersion, setSelectedReportVersion] = useState<number | null>(null);
+  const [reportLoading, setReportLoading] = useState(false);
+  const [reportError, setReportError] = useState('');
+  const selectedReportVersionRef = useRef<number | null>(null);
+  const reportRequestIdRef = useRef(0);
   const [traces, setTraces] = useState<StepResponse[]>([]);
   const [sources, setSources] = useState<SourceEntity[]>([]);
   const [claims, setClaims] = useState<ClaimEntity[]>([]);
@@ -583,9 +596,13 @@ function Dashboard() {
 
   async function fetchRunDetails(runId: string) {
     try {
-      const [runRes, reportRes, traceRes, sourceRes, claimRes] = await Promise.allSettled([
+      const reportRequestId = ++reportRequestIdRef.current;
+      setReportLoading(false);
+      const version = selectedReportVersionRef.current;
+      const [runRes, reportRes, versionsRes, traceRes, sourceRes, claimRes] = await Promise.allSettled([
         runService.getRun(runId),
-        runService.getReport(runId),
+        runService.getReport(runId, version),
+        runService.getReportVersions(runId),
         runService.getSteps(runId),
         runService.getSources(runId),
         runService.getClaims(runId),
@@ -599,12 +616,43 @@ function Dashboard() {
           setIsStreaming(false);
         }
       }
-      setReport(reportRes.status === 'fulfilled' ? reportRes.value : null);
+      if (reportRequestIdRef.current === reportRequestId) {
+        setReport(reportRes.status === 'fulfilled' ? reportRes.value : null);
+        setReportVersions(versionsRes.status === 'fulfilled' ? versionsRes.value : []);
+        setReportError(reportRes.status === 'rejected' && runRes.status === 'fulfilled' && runRes.value.status === 'COMPLETED'
+          && !(reportRes.reason instanceof Error && reportRes.reason.message === 'Report not found'
+            && versionsRes.status === 'fulfilled' && versionsRes.value.length === 0)
+          ? 'Could not load the saved report. Try selecting this run again.'
+          : versionsRes.status === 'rejected' && reportRes.status === 'fulfilled'
+            ? 'Could not load the saved version list.' : '');
+      }
       setTraces(traceRes.status === 'fulfilled' ? traceRes.value : []);
       setSources(sourceRes.status === 'fulfilled' ? sourceRes.value : []);
       setClaims(claimRes.status === 'fulfilled' ? claimRes.value : []);
     } catch (e) {
       console.warn('Error fetching run details:', e);
+    }
+  }
+
+  async function chooseReportVersion(version: number | null) {
+    const runId = activeRunIdRef.current;
+    if (!runId || reportLoading) return;
+    const requestId = ++reportRequestIdRef.current;
+    setReportLoading(true);
+    setReportError('');
+    try {
+      const saved = await runService.getReport(runId, version);
+      if (activeRunIdRef.current !== runId || reportRequestIdRef.current !== requestId) return;
+      selectedReportVersionRef.current = version;
+      setSelectedReportVersion(version);
+      setReport(saved);
+      setShowDraftDiff(false);
+    } catch {
+      if (activeRunIdRef.current === runId && reportRequestIdRef.current === requestId) {
+        setReportError('Could not load that saved version. Try again.');
+      }
+    } finally {
+      if (activeRunIdRef.current === runId && reportRequestIdRef.current === requestId) setReportLoading(false);
     }
   }
 
@@ -622,6 +670,13 @@ function Dashboard() {
       setStreamGap(false);
       setStreamConnection('CONNECTING');
       setReport(null);
+      setReportVersions([]);
+      setReportError('');
+      setReportLoading(false);
+      selectedReportVersionRef.current = null;
+      setSelectedReportVersion(null);
+      reportRequestIdRef.current++;
+      setShowDraftDiff(false);
       setTraces([]);
       setSources([]);
       setClaims([]);
@@ -661,6 +716,12 @@ function Dashboard() {
     const past = pastRuns.find((r) => r.id === runId);
     setRunData(past ?? null);
     setReport(null);
+    setReportVersions([]);
+    setReportError('');
+    setReportLoading(false);
+    selectedReportVersionRef.current = null;
+    setSelectedReportVersion(null);
+    reportRequestIdRef.current++;
     setTraces([]);
     setSources([]);
     setClaims([]);
@@ -918,28 +979,43 @@ function Dashboard() {
                             : 'Legacy report: evidence checks are unavailable.'}
                         </div>
 
+                        {reportVersions.length > 1 && (
+                          <div className="flex items-center gap-2">
+                            <label htmlFor="report-version" className="text-sm text-text-muted">Saved version</label>
+                            <select id="report-version" className="rounded-lg border border-border-color bg-bg-primary px-3 py-2 text-sm text-text-main"
+                              value={selectedReportVersion ?? 'latest'} disabled={reportLoading}
+                              onChange={event => void chooseReportVersion(event.target.value === 'latest' ? null : Number(event.target.value))}>
+                              <option value="latest">Latest (v{reportVersions[0]})</option>
+                              {reportVersions.slice(1).map(version => <option key={version} value={version}>Version {version}</option>)}
+                            </select>
+                          </div>
+                        )}
+
                         {report.previousDraftContent && (
                           <button
                             className="toggle-diff-btn px-4 py-2 text-sm font-medium bg-bg-primary border border-border-color rounded-lg hover:bg-bg-card-hover transition-colors duration-200"
                             onClick={() => setShowDraftDiff(!showDraftDiff)}
                           >
-                            {showDraftDiff ? 'Show current version' : 'View previous saved revision'}
+                            {showDraftDiff ? `Show version ${report.version}` : 'View preceding saved revision text'}
                           </button>
                         )}
 
                         <a
-                          href={`${API_BASE}/${activeRunId}/pdf`}
+                          href={`${API_BASE}/${activeRunId}/pdf?version=${report.version}`}
                           target="_blank"
                           rel="noreferrer"
                           className="pdf-dl-btn px-5 py-2 bg-primary text-white font-medium rounded-lg hover:bg-primary-hover transition-colors duration-200"
                         >
-                          📥 Download PDF
+                          📥 Download v{report.version} PDF
                         </a>
                       </div>
 
+                      {reportLoading && <p role="status" className="text-sm text-text-muted">Loading saved version…</p>}
+                      {reportError && <p role="alert" className="text-sm text-accent-red">{reportError}</p>}
+
                       {showDraftDiff && report.previousDraftContent ? (
                         <div className="draft-diff-container bg-bg-primary border border-border-color rounded-lg p-4">
-                          <h3 className="text-lg font-semibold text-text-h mb-3">Previous saved revision</h3>
+                          <h3 className="text-lg font-semibold text-text-h mb-3">Revision preceding version {report.version}</h3>
                           <pre className="markdown-pre w-full bg-bg-card-hover p-3 rounded text-sm font-mono text-text-main overflow-auto">{report.previousDraftContent}</pre>
                         </div>
                       ) : (
@@ -950,14 +1026,14 @@ function Dashboard() {
                       )}
                     </div>
                   ) : (
-                    <p role="status" className="empty-msg text-center text-text-muted py-8">
-                      {runData.status === 'FAILED'
+                    <p role={reportError ? 'alert' : 'status'} className="empty-msg text-center text-text-muted py-8">
+                      {reportError || (runData.status === 'FAILED'
                         ? 'Research failed before a report could be saved. Check the run status and step trace.'
                         : runData.status === 'CANCELLED'
                           ? 'Research was cancelled before a report could be saved.'
                           : runData.status === 'COMPLETED'
                             ? 'This completed run has no saved report.'
-                            : 'Report is generating... waiting for Writer & Reflection Critic agents.'}
+                            : 'Report is generating... waiting for Writer & Reflection Critic agents.')}
                     </p>
                   )}
                 </div>

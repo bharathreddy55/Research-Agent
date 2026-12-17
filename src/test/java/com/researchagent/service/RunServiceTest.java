@@ -385,6 +385,7 @@ class RunServiceTest {
         ReportEntity v2 = reportRevision("run-history", 2, "# Second");
         fakeReportRepo.seed("run-history", List.of(v3, v2));
 
+        assertThat(runService.listReportVersions("run-history")).containsExactly(3, 2);
         assertThat(runService.getReport("run-history").getPreviousDraftContent()).isEqualTo("# Second");
         assertThat(runService.getReport("run-history", 2).getMarkdownContent()).isEqualTo("# Second");
         assertThat(runService.getReport("run-history", 2).getPreviousDraftContent()).isNull();
@@ -392,6 +393,12 @@ class RunServiceTest {
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
         assertThatThrownBy(() -> runService.getReport("run-history", 0))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        RunEntity otherRun = new RunEntity();
+        otherRun.setId("someone-elses-run"); otherRun.setUserId("user-2");
+        fakeRunRepo.store.put("someone-elses-run", otherRun);
+        fakeReportRepo.seed("someone-elses-run", List.of(reportRevision("someone-elses-run", 1, "# Private")));
+        assertThatThrownBy(() -> runService.listReportVersions("someone-elses-run"))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
     }
 
     private static ReportEntity reportRevision(String runId, int version, String content) {

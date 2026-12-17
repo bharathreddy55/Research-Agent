@@ -1,6 +1,6 @@
 # Sprint 6 acceptance record — in progress
 
-**Candidate:** local `main` through the broker recovery and log privacy check. Record the deployed commit, image digest, staging URL, Flyway schema version, provider configuration, test run IDs, operator, reviewer, and date when a staging deployment exists.
+**Candidate:** current local `main` with the checks below. Record the deployed commit, image digest, staging URL, Flyway schema version, provider configuration, test run IDs, operator, reviewer, and date when a staging deployment exists.
 
 ## Verified in this workspace
 
@@ -9,6 +9,7 @@
 | Frontend TypeScript and production build | Passed | Does not exercise the browser or backend. |
 | Frontend Oxlint | Passed with no warnings | Static checks only. |
 | Paginated history change | Frontend production build and lint passed; Java package and `RunServiceTest` passed | Interaction with more than 20 saved runs has not been checked in a browser. |
+| Saved report versions | Owner-scoped version listing, versioned report selection, and matching PDF link added; frontend build/lint and service regression tests run locally | Browser selection and PDF rendering against saved v1/v2 data remain pending. |
 | Java regression suite after failure handling fix | 168 tests, 0 failures, 0 errors | Tests do not replace a hosted run. |
 | Saved fixture evaluation | Passed: 7 synthetic cases; 6 quote matches, 5 valid rendered selections, 2 exact selections, 3 uncertainty labels | Hand-authored fixtures, not real-provider accuracy. |
 | Local Compose startup | PostgreSQL 16, RabbitMQ, Redis, backend, and frontend started with disposable credentials; Flyway applied V1–V4 on a fresh database | Local HTTP stack with an explicit mock LLM; not hosted HTTPS or real-provider acceptance. |
@@ -28,6 +29,8 @@ The local browser review also exposed a failed-run empty state that claimed a re
 The broker recovery check exposed private research queries in worker and search logs. Worker, search, web-reader, event publisher, PDF, planner, SSE bridge, and monitor logs now omit query text, full URLs, event text, and raw exception messages. Web-reader failure responses and unexpected worker failures use fixed messages; regression tests cover exception text in both paths.
 
 The dashboard now exposes older run history through a paginated “Load older runs” control, deduplicates rows when a new run shifts page boundaries, and reports history loading errors with a retry action. The backend orders equal timestamps by run ID for stable pagination. Browser verification of this interaction remains pending.
+
+The dashboard now lists the saved report versions for the selected run. Selecting a version loads its own content, and the PDF action requests that same version. The version list is scoped to the run owner and uses stored version numbers, so older histories with gaps remain navigable. The previous-revision text view remains available for comparisons.
 
 ## Staging acceptance matrix
 

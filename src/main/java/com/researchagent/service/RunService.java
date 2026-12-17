@@ -153,6 +153,14 @@ public class RunService {
         return getReport(runId, null);
     }
 
+    /** Lists only saved revision numbers for an owned run, including legacy gaps. */
+    @Transactional(readOnly = true)
+    public List<Integer> listReportVersions(String runId) {
+        requireOwnedRun(runId);
+        return reportRepository.findByRunIdOrderByVersionDesc(runId).stream()
+                .map(ReportEntity::getVersion).toList();
+    }
+
     /** Retrieves a specific revision, or the latest when version is absent. */
     @Transactional(readOnly = true)
     public ReportResponse getReport(String runId, Integer version) {

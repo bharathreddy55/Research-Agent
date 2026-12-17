@@ -69,7 +69,7 @@ class RunApiSecurityTest {
 
     @Test
     void anonymousCannotReadAnyRunRouteOrStartPaidWork() throws Exception {
-        for (String path : List.of("", "/alice-run", "/alice-run/report", "/alice-run/report?version=1", "/alice-run/trace",
+        for (String path : List.of("", "/alice-run", "/alice-run/report", "/alice-run/report?version=1", "/alice-run/report/versions", "/alice-run/trace",
                 "/alice-run/sources", "/alice-run/claims", "/alice-run/pdf", "/alice-run/stream")) {
             mvc.perform(get("/api/runs" + path)).andExpect(status().isUnauthorized());
         }
@@ -108,7 +108,7 @@ class RunApiSecurityTest {
             String other = user.equals("alice") ? "bob" : "alice";
             mvc.perform(get("/api/runs").session(session)).andExpect(status().isOk())
                     .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].userId").value(user));
-            for (String suffix : List.of("", "/report", "/report?version=1", "/trace", "/sources", "/claims", "/pdf", "/pdf?version=1", "/stream")) {
+            for (String suffix : List.of("", "/report", "/report?version=1", "/report/versions", "/trace", "/sources", "/claims", "/pdf", "/pdf?version=1", "/stream")) {
                 mvc.perform(get("/api/runs/" + other + "-run" + suffix).session(session))
                         .andExpect(status().isNotFound());
             }
@@ -121,6 +121,8 @@ class RunApiSecurityTest {
             mvc.perform(get("/api/runs/" + user + "-run/report").session(session)).andExpect(status().isOk());
             mvc.perform(get("/api/runs/" + user + "-run/report?version=1").session(session))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+            mvc.perform(get("/api/runs/" + user + "-run/report/versions").session(session))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$[0]").value(1));
             mvc.perform(get("/api/runs/" + user + "-run/pdf").session(session)).andExpect(status().isOk())
                     .andExpect(content().contentType("application/pdf"));
             mvc.perform(get("/api/runs/" + user + "-run/pdf?version=1").session(session)).andExpect(status().isOk())

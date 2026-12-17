@@ -24,6 +24,7 @@ bin/
 # Environment and Secrets
 .env
 .env.local
+staging.env
 *.key
 *.pem
 

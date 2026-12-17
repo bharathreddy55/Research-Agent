@@ -26,12 +26,16 @@ spring:
 
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     open-in-view: false
     show-sql: false
     properties:
       hibernate:
         format_sql: false
+
+  flyway:
+    baseline-on-migrate: false
+    validate-on-migrate: true
 
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
@@ -55,6 +59,7 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
       timeout: 2000ms
 
 research-agent:

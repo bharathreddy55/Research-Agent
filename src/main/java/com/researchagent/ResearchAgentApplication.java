@@ -6,6 +6,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 import java.util.Arrays;
+import java.util.Map;
 
 @SpringBootApplication
 @EnableScheduling
@@ -21,7 +22,13 @@ public class ResearchAgentApplication {
 
         if (isCli && !isServer) {
             app.setWebApplicationType(WebApplicationType.NONE);
+            app.setDefaultProperties(Map.of(
+                    "spring.rabbitmq.listener.simple.auto-startup", "false",
+                    "research-agent.sse.enabled", "false"));
         }
-        app.run(args);
+        var context = app.run(args);
+        if (isCli && !isServer) {
+            System.exit(SpringApplication.exit(context));
+        }
     }
 }

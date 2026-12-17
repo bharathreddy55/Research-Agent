@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpSession;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.connection.Message;
 import org.springframework.data.redis.connection.MessageListener;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
@@ -44,6 +45,8 @@ public class RedisSseBridgeService implements MessageListener {
     private final ObjectMapper objectMapper;
     private final RedisConnectionFactory connectionFactory;
     private final RunProgressEventStore store;
+    @Value("${research-agent.sse.enabled:true}")
+    private boolean enabled = true;
 
     public RedisSseBridgeService(ObjectMapper objectMapper, RedisConnectionFactory connectionFactory) {
         this(objectMapper, connectionFactory, null);
@@ -59,6 +62,7 @@ public class RedisSseBridgeService implements MessageListener {
 
     @PostConstruct
     public void init() {
+        if (!enabled) return;
         try {
             if (connectionFactory != null) {
                 RedisMessageListenerContainer container = new RedisMessageListenerContainer();

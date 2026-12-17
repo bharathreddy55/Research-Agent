@@ -112,13 +112,25 @@ The old 10-question table used mock model output and did not include saved sourc
 git clone https://github.com/bharathreddy55/Research-Agent.git
 cd Research-Agent
 
-# Configure API keys and AUTH_USERS_JSON in .env (see Local sign-in below)
+# Configure local DB, RabbitMQ, Redis credentials, accounts, and API keys in .env
 cp .env.example .env
 
 # Start full stack (PostgreSQL, RabbitMQ, Redis, Backend, Frontend)
 docker compose up -d
 ```
 Access the web dashboard at `http://localhost:3000` and REST API at `http://localhost:8085/api/runs`.
+
+Set nonempty `DB_USER`, `DB_PASS`, `RABBITMQ_USER`, `RABBITMQ_PASS`, and `REDIS_PASSWORD` in `.env`. Keep that file out of Git. On a new PostgreSQL database, Flyway applies `V1` through `V3` automatically; Hibernate validates the result. If the PostgreSQL volume already contains data, its stored role password must match `DB_PASS` because changing the environment value does not change an existing database role.
+
+### Existing database migration and staging
+
+The canonical versioned migrations live in [`src/main/resources/db/migration`](src/main/resources/db/migration). `V1` creates a new schema, `V2` adds report revisions, and `V3` adds progress replay. Hibernate no longer changes the schema at startup (`ddl-auto: validate`). The older [`007`](scripts/migrations/007_report_revisions.sql) and [`008`](scripts/migrations/008_run_progress_events.sql) scripts document those same two changes for installations that applied them manually.
+
+For a database created by an older Hibernate version, first take a backup and test its restore into staging. Check that its tables and columns match the pre-`V2` schema, resolve any duplicate `(run_id, version)` report rows, and remove or repair progress events whose run no longer exists. Set `SPRING_FLYWAY_BASELINE_ON_MIGRATE=true` for **one reviewed startup** to mark the existing schema as version 1; Flyway then applies `V2` and `V3`. Set it back to `false` for subsequent starts. If `V2` or `V3` was already applied manually, its idempotent statements preserve those changes. A schema that differs from the expected baseline must be reconciled before running this path; Hibernate validation will stop startup if required columns are missing.
+
+[`docker-compose.staging.yml`](docker-compose.staging.yml) runs the backend and frontend against external PostgreSQL, RabbitMQ, and Redis. Supply its required environment variables through the host's secret store; use a JDBC PostgreSQL URL with SSL enabled, configure broker/Redis TLS according to those hosts, and set `VITE_API_ORIGIN` to the public HTTPS API origin **at frontend build time**. Set `AUTH_ALLOWED_ORIGINS` to the exact HTTPS frontend origin. The containers bind only to loopback; an HTTPS reverse proxy must expose the chosen same-site frontend and API domains. Browser session state remains in one backend instance, so keep a single backend or add sticky/shared sessions before scaling it. No hosted service or staging domain is configured in this repository.
+
+For a temporary staging host, copy [`staging.env.example`](staging.env.example) to ignored `staging.env`, replace every placeholder, and run `docker compose --env-file staging.env -f docker-compose.staging.yml config --quiet` before `docker compose --env-file staging.env -f docker-compose.staging.yml up -d --build`. A secret store or restricted file should provide the real values. This command does not create PostgreSQL, RabbitMQ, Redis, DNS, TLS certificates, or the reverse proxy.
 
 ### 2. Local CLI Execution (Without Docker)
 ```bash
@@ -129,7 +141,7 @@ export GEMINI_API_KEY="your-gemini-api-key"
 mvn clean package -DskipTests
 
 # Execute CLI research query
-java -jar target/research-agent-1.0.0-SNAPSHOT.jar --query "CRISPR gene editing 2026" --depth QUICK
+java -Dspring.profiles.active=local -jar target/research-agent-1.0.0-SNAPSHOT.jar --query "CRISPR gene editing 2026" --depth QUICK
 ```
 
 ---
@@ -152,7 +164,7 @@ ReaderAgent accepts a claim only when its quotation matches the fetched, extract
 
 Accepted claims retain the unmodified source passage, submitted model quotation, requested source URL, snapshot UUID, SHA-256 hash of UTF-8 extracted text, match status, normalization version, and half-open UTF-16 character offsets. Source text/identity fields cannot be overwritten by normal ORM updates. Full quotations are saved without truncation. The Claims tab can highlight the passage in the saved snapshot even after the live page changes. These snapshots contain extracted text rather than archived HTML. Rejected extractions are excluded from claims and recorded as counts/reasons with bounded examples in the reader trace.
 
-Restart the backend after updating: the existing Hibernate schema-update configuration adds nullable evidence columns. Older claims remain readable with validation unavailable; run research again to create checked evidence. No historical validation is inferred. Regression tests use simulated model outputs and H2; production PostgreSQL migration and browser appearance require separate acceptance checks.
+Older claims remain readable with validation unavailable; run research again to create checked evidence. No historical validation is inferred. The versioned database migrations now supply these columns on a new PostgreSQL installation. Regression tests use simulated model outputs and H2; existing-data migration and browser appearance require separate staging acceptance checks.
 
 ### Source independence and candidate corroboration
 

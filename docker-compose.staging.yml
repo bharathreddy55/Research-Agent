@@ -1,0 +1,42 @@
+# External PostgreSQL, RabbitMQ and Redis. Put HTTPS and routing in a reverse
+# proxy on the same site; these host ports bind only to loopback.
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8085:8085"
+    environment:
+      SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL:?Set a JDBC PostgreSQL URL with sslmode=require}
+      DB_USER: ${DB_USER:?Set DB_USER}
+      DB_PASS: ${DB_PASS:?Set DB_PASS}
+      SPRING_FLYWAY_BASELINE_ON_MIGRATE: ${SPRING_FLYWAY_BASELINE_ON_MIGRATE:-false}
+      RABBITMQ_HOST: ${RABBITMQ_HOST:?Set RABBITMQ_HOST}
+      RABBITMQ_PORT: ${RABBITMQ_PORT:-5672}
+      RABBITMQ_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER}
+      RABBITMQ_PASS: ${RABBITMQ_PASS:?Set RABBITMQ_PASS}
+      SPRING_RABBITMQ_SSL_ENABLED: ${RABBITMQ_SSL_ENABLED:-false}
+      REDIS_HOST: ${REDIS_HOST:?Set REDIS_HOST}
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD}
+      SPRING_DATA_REDIS_SSL_ENABLED: ${REDIS_SSL_ENABLED:-false}
+      AUTH_USERS_JSON: ${AUTH_USERS_JSON:?Set provisioned accounts}
+      AUTH_ALLOWED_ORIGINS: ${AUTH_ALLOWED_ORIGINS:?Set the HTTPS frontend origin}
+      AUTH_COOKIE_SECURE: "true"
+      LLM_PROVIDER: ${LLM_PROVIDER:?Set LLM_PROVIDER}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      SEARCH_PROVIDER: ${SEARCH_PROVIDER:?Set SEARCH_PROVIDER}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_ORIGIN: ${VITE_API_ORIGIN:?Set the HTTPS backend API origin}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:80"

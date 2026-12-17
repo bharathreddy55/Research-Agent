@@ -22,6 +22,8 @@ Assumption: one primary developer with owner review and service access. These ar
 
 **Sprint 3 update:** PostgreSQL now stores ordered run progress with cursor-based replay. Redis is a wake-up signal, and streams poll the event log to recover missed signals. The frontend sends its last sequence after reconnecting and shows a gap only when retained events are gone. See [the progress record](SPRINT3_PROGRESS.md). Browser fault and hosted multi-instance checks remain open; Sprint 4 service integration is next.
 
+**Sprint 4 update:** Flyway migrations, backend schema validation, configurable Compose credentials, and frontend API-origin build wiring are implemented locally. See [the integration record](SPRINT4_INTEGRATION.md). The Docker engine, a staging database, and provider credentials were unavailable in this workspace, so migration-on-existing-data, hosted queue/replay, and real-report acceptance remain open. Sprint 4 is not yet accepted as a live-service milestone.
+
 | Sprint | Effort estimate | Outcome | Depends on |
 | --- | --- | --- | --- |
 | 0. Baseline | 2–3 days | Reproducible, reviewable starting point | Current workspace |

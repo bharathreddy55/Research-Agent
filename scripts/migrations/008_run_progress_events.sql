@@ -8,3 +8,16 @@ CREATE TABLE IF NOT EXISTS run_progress_events (
     PRIMARY KEY (run_id, sequence)
 );
 CREATE INDEX IF NOT EXISTS idx_progress_created ON run_progress_events (created_at);
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE contype = 'f'
+          AND conrelid = 'run_progress_events'::regclass
+          AND confrelid = 'runs'::regclass
+    ) THEN
+        ALTER TABLE run_progress_events
+            ADD CONSTRAINT fk_run_progress_events_run
+            FOREIGN KEY (run_id) REFERENCES runs(id) ON DELETE CASCADE;
+    END IF;
+END $$;

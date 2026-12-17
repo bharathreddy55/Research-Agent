@@ -7,6 +7,7 @@ import com.researchagent.model.ResearchDepth;
 import com.researchagent.model.Run;
 import com.researchagent.model.RunStatus;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.ExitCodeGenerator;
 import org.springframework.stereotype.Component;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
@@ -22,7 +23,9 @@ import java.util.concurrent.Callable;
         version = "ResearchAgent 1.0.0",
         description = "Your AI Research Team, On Demand: Plans, Searches, Reads, Verifies, and Writes cited reports."
 )
-public class ResearchAgentCliRunner implements CommandLineRunner, Callable<Integer> {
+public class ResearchAgentCliRunner implements CommandLineRunner, Callable<Integer>, ExitCodeGenerator {
+
+    private int exitCode;
 
     @Option(names = {"-q", "--query"}, description = "The research question to investigate", required = false)
     private String query;
@@ -58,8 +61,11 @@ public class ResearchAgentCliRunner implements CommandLineRunner, Callable<Integ
         }
 
         CommandLine cmd = new CommandLine(this);
-        cmd.execute(args);
+        exitCode = cmd.execute(args);
     }
+
+    @Override
+    public int getExitCode() { return exitCode; }
 
     @Override
     public Integer call() {

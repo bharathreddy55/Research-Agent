@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import './index.css';
 import ReactMarkdown from 'react-markdown';
 import { API_ORIGIN, sessionFetch, login, logout } from './auth';
@@ -484,6 +484,44 @@ function Dashboard() {
 
   useEffect(() => { activeRunIdRef.current = activeRunId; }, [activeRunId]);
 
+  const fetchRunDetails = useCallback(async (runId: string) => {
+    try {
+      const reportRequestId = ++reportRequestIdRef.current;
+      setReportLoading(false);
+      const version = selectedReportVersionRef.current;
+      const [runRes, reportRes, versionsRes, traceRes, sourceRes, claimRes] = await Promise.allSettled([
+        runService.getRun(runId),
+        runService.getReport(runId, version),
+        runService.getReportVersions(runId),
+        runService.getSteps(runId),
+        runService.getSources(runId),
+        runService.getClaims(runId),
+      ]);
+
+      if (activeRunIdRef.current !== runId) return;
+
+      if (runRes.status === 'fulfilled') {
+        setRunData(runRes.value);
+        if (isTerminalStatus(runRes.value.status)) setIsStreaming(false);
+      }
+      if (reportRequestIdRef.current === reportRequestId) {
+        setReport(reportRes.status === 'fulfilled' ? reportRes.value : null);
+        setReportVersions(versionsRes.status === 'fulfilled' ? versionsRes.value : []);
+        setReportError(reportRes.status === 'rejected' && runRes.status === 'fulfilled' && runRes.value.status === 'COMPLETED'
+          && !(reportRes.reason instanceof Error && reportRes.reason.message === 'Report not found'
+            && versionsRes.status === 'fulfilled' && versionsRes.value.length === 0)
+          ? 'Could not load the saved report. Try selecting this run again.'
+          : versionsRes.status === 'rejected' && reportRes.status === 'fulfilled'
+            ? 'Could not load the saved version list.' : '');
+      }
+      setTraces(traceRes.status === 'fulfilled' ? traceRes.value : []);
+      setSources(sourceRes.status === 'fulfilled' ? sourceRes.value : []);
+      setClaims(claimRes.status === 'fulfilled' ? claimRes.value : []);
+    } catch (e) {
+      console.warn('Error fetching run details:', e);
+    }
+  }, []);
+
   // Load past runs on startup
   useEffect(() => {
     let active = true;
@@ -492,13 +530,21 @@ function Dashboard() {
       setPastRuns(data);
       setHasMoreHistory(data.length === HISTORY_PAGE_SIZE);
       setHistoryError('');
+      const unfinished = data.find(run => !isTerminalStatus(run.status));
+      if (unfinished && activeRunIdRef.current === null) {
+        activeRunIdRef.current = unfinished.id;
+        setActiveRunId(unfinished.id);
+        setRunData(unfinished);
+        setIsStreaming(true);
+        void fetchRunDetails(unfinished.id);
+      }
     }).catch(() => {
       if (active) setHistoryError('Could not load run history. Try again.');
     }).finally(() => {
       if (active) setHistoryBusy(false);
     });
     return () => { active = false; };
-  }, []);
+  }, [fetchRunDetails]);
 
   // Auto-scroll logs
   useEffect(() => {
@@ -591,46 +637,6 @@ function Dashboard() {
     } finally {
       historyRequestPending.current = false;
       setHistoryBusy(false);
-    }
-  }
-
-  async function fetchRunDetails(runId: string) {
-    try {
-      const reportRequestId = ++reportRequestIdRef.current;
-      setReportLoading(false);
-      const version = selectedReportVersionRef.current;
-      const [runRes, reportRes, versionsRes, traceRes, sourceRes, claimRes] = await Promise.allSettled([
-        runService.getRun(runId),
-        runService.getReport(runId, version),
-        runService.getReportVersions(runId),
-        runService.getSteps(runId),
-        runService.getSources(runId),
-        runService.getClaims(runId),
-      ]);
-
-      if (activeRunIdRef.current !== runId) return;
-
-      if (runRes.status === 'fulfilled') {
-        setRunData(runRes.value);
-        if (isTerminal(runRes.value.status)) {
-          setIsStreaming(false);
-        }
-      }
-      if (reportRequestIdRef.current === reportRequestId) {
-        setReport(reportRes.status === 'fulfilled' ? reportRes.value : null);
-        setReportVersions(versionsRes.status === 'fulfilled' ? versionsRes.value : []);
-        setReportError(reportRes.status === 'rejected' && runRes.status === 'fulfilled' && runRes.value.status === 'COMPLETED'
-          && !(reportRes.reason instanceof Error && reportRes.reason.message === 'Report not found'
-            && versionsRes.status === 'fulfilled' && versionsRes.value.length === 0)
-          ? 'Could not load the saved report. Try selecting this run again.'
-          : versionsRes.status === 'rejected' && reportRes.status === 'fulfilled'
-            ? 'Could not load the saved version list.' : '');
-      }
-      setTraces(traceRes.status === 'fulfilled' ? traceRes.value : []);
-      setSources(sourceRes.status === 'fulfilled' ? sourceRes.value : []);
-      setClaims(claimRes.status === 'fulfilled' ? claimRes.value : []);
-    } catch (e) {
-      console.warn('Error fetching run details:', e);
     }
   }
 
@@ -1039,7 +1045,9 @@ function Dashboard() {
                           ? 'Research was cancelled before a report could be saved.'
                           : runData.status === 'COMPLETED'
                             ? 'This completed run has no saved report.'
-                            : 'Report is generating... waiting for Writer & Reflection Critic agents.')}
+                            : runData.status === 'PENDING' || runData.status === 'QUEUED'
+                              ? 'Research is queued. The report will appear when processing finishes.'
+                              : 'Research is in progress. The report will appear when it is saved.')}
                     </p>
                   )}
                 </div>

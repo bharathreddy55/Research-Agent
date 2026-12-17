@@ -8,8 +8,8 @@
 | --- | --- | --- |
 | Frontend TypeScript and production build | Passed | Does not exercise the browser or backend. |
 | Frontend Oxlint | Passed with no warnings | Static checks only. |
-| Paginated history change | Frontend production build and lint passed; Java package and `RunServiceTest` passed | Interaction with more than 20 saved runs has not been checked in a browser. |
-| Saved report versions | Owner-scoped version listing, versioned report selection, and matching PDF link added; frontend build/lint and service regression tests run locally | Browser selection and PDF rendering against saved v1/v2 data remain pending. |
+| Paginated history change | Frontend production build and lint passed; Java package and `RunServiceTest` passed. With 21 disposable local runs and five existing runs, the browser showed 20 initially and all 26 after “Load older runs,” with no duplicate rows. | Synthetic local data; hosted behavior remains pending. |
+| Saved report versions | Owner-scoped version listing, versioned report selection, and matching PDF link added. Browser selection switched between v1 and v2 content; both PDF endpoints returned 200 with PDF bytes, and extracted text showed the corresponding saved title and body. The v2 PDF was rendered visually. | Synthetic local reports; real-provider and hosted PDF behavior remain pending. |
 | Java regression suite after failure handling fix | 168 tests, 0 failures, 0 errors | Tests do not replace a hosted run. |
 | Saved fixture evaluation | Passed: 7 synthetic cases; 6 quote matches, 5 valid rendered selections, 2 exact selections, 3 uncertainty labels | Hand-authored fixtures, not real-provider accuracy. |
 | Local Compose startup | PostgreSQL 16, RabbitMQ, Redis, backend, and frontend started with disposable credentials; Flyway applied V1–V4 on a fresh database | Local HTTP stack with an explicit mock LLM; not hosted HTTPS or real-provider acceptance. |
@@ -29,9 +29,11 @@ The local browser review also exposed a failed-run empty state that claimed a re
 
 The broker recovery check exposed private research queries in worker and search logs. Worker, search, web-reader, event publisher, PDF, planner, SSE bridge, and monitor logs now omit query text, full URLs, event text, and raw exception messages. Web-reader failure responses and unexpected worker failures use fixed messages; regression tests cover exception text in both paths.
 
-The dashboard now exposes older run history through a paginated “Load older runs” control, deduplicates rows when a new run shifts page boundaries, and reports history loading errors with a retry action. The backend orders equal timestamps by run ID for stable pagination. Browser verification of this interaction remains pending.
+The dashboard now exposes older run history through a paginated “Load older runs” control, deduplicates rows when a new run shifts page boundaries, and reports history loading errors with a retry action. The backend orders equal timestamps by run ID for stable pagination. Local browser pagination was verified with 26 runs.
 
-The dashboard now lists the saved report versions for the selected run. Selecting a version loads its own content, and the PDF action requests that same version. The version list is scoped to the run owner and uses stored version numbers, so older histories with gaps remain navigable. The previous-revision text view remains available for comparisons.
+The dashboard now lists the saved report versions for the selected run. Selecting a version loads its own content, and the PDF action requests that same version. The version list is scoped to the run owner and uses stored version numbers, so older histories with gaps remain navigable. The previous-revision text view remains available for comparisons. Local browser selection, versioned PDF responses, and PDF text were verified using two disposable saved versions.
+
+The browser fixture inserted 21 clearly named runs and two reports into the local database. After verification, both reports and all 21 fixture runs were deleted; database counts confirmed zero remaining fixture rows and the original five Alice runs remained. The dashboard was reloaded to clear the fixture from view.
 
 The desktop keyboard review prompted a visible run status and saved failure reason in the detail panel, plus a fieldset legend for the depth choices. These were rechecked in the rebuilt browser bundle.
 

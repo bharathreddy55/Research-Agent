@@ -12,6 +12,7 @@ import com.researchagent.model.StepTrace;
 import com.researchagent.tools.CostTracker;
 import com.researchagent.execution.RunControl;
 import com.researchagent.execution.RunCancelledException;
+import com.researchagent.llm.LlmException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -32,6 +33,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Service
 public class ResearchOrchestrator {
     private static final Logger log = LoggerFactory.getLogger(ResearchOrchestrator.class);
+    private static final class SearchUnavailableException extends IllegalStateException {
+        private SearchUnavailableException() {
+            super("Search providers unavailable; no research evidence could be collected");
+        }
+    }
 
     private final PlannerAgent plannerAgent;
     private final SearcherAgent searcherAgent;
@@ -147,7 +153,7 @@ public class ResearchOrchestrator {
             emitEvent(listener, runId, RunStatus.SEARCHING, AgentType.SEARCHER,
                     "Searcher: " + searchResult.getStatus() + "; discovered " + sources.size() + " candidate URLs", budgetState);
             if (sources.isEmpty() && searchResult.getStatus() == com.researchagent.tools.SearchOutcome.Status.UNAVAILABLE) {
-                throw new IllegalStateException("Search providers unavailable; no research evidence could be collected");
+                throw new SearchUnavailableException();
             }
 
             // ==========================================
@@ -305,21 +311,35 @@ public class ResearchOrchestrator {
         } catch (RunCancelledException e) {
             markCancelled(run, listener, budgetState);
         } catch (Exception e) {
-            log.error("Run {} failed with error: {}", runId, e.getMessage(), e);
+            String reason = publicFailureReason(e);
+            log.error("Run {} failed error_type={}", runId, e.getClass().getName());
             run.setStatus(RunStatus.FAILED);
             run.setReport(null);
             run.setReportRevisions(List.of());
-            run.setFailureReason(e.getMessage());
+            run.setFailureReason(reason);
             run.setFinishedAt(Instant.now());
             run.setCostPaise(budgetState.getTotalCostPaise());
             run.setTokensIn(budgetState.getTotalTokensIn());
             run.setTokensOut(budgetState.getTotalTokensOut());
-            emitEvent(listener, runId, RunStatus.FAILED, AgentType.SYSTEM, "Run failed: " + e.getMessage(), budgetState);
+            emitEvent(listener, runId, RunStatus.FAILED, AgentType.SYSTEM, "Run failed: " + reason, budgetState);
         } finally {
             cancellationTokens.remove(runId);
         }
 
         return run;
+    }
+
+    private static String publicFailureReason(Exception error) {
+        if (error instanceof SearchUnavailableException) return error.getMessage();
+        if (error instanceof LlmException llmError) {
+            return switch (llmError.getCode()) {
+                case CONFIGURATION -> "AI provider configuration is unavailable.";
+                case INITIALIZATION -> "AI provider could not start.";
+                case GENERATION -> "LLM request failed. Research stopped; no synthetic fallback was used.";
+                case INVALID_RESPONSE -> "AI provider returned an invalid response.";
+            };
+        }
+        return "Research failed unexpectedly. Please try again or contact the operator.";
     }
 
     private boolean checkCancellation(Run run, RunEventListener listener, CostTracker.RunBudgetState budgetState) {

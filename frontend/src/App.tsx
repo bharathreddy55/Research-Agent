@@ -893,7 +893,15 @@ function Dashboard() {
                       )}
                     </div>
                   ) : (
-                    <p className="empty-msg text-center text-text-muted py-8">Report is generating... waiting for Writer & Reflection Critic agents.</p>
+                    <p role="status" className="empty-msg text-center text-text-muted py-8">
+                      {runData.status === 'FAILED'
+                        ? 'Research failed before a report could be saved. Check the run status and step trace.'
+                        : runData.status === 'CANCELLED'
+                          ? 'Research was cancelled before a report could be saved.'
+                          : runData.status === 'COMPLETED'
+                            ? 'This completed run has no saved report.'
+                            : 'Report is generating... waiting for Writer & Reflection Critic agents.'}
+                    </p>
                   )}
                 </div>
               )}

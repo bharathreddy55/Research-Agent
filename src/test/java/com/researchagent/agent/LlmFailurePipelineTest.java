@@ -8,6 +8,7 @@ import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.SystemMessage;
 import dev.langchain4j.model.output.Response;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -63,5 +64,23 @@ class LlmFailurePipelineTest {
         assertThat(run.getReport()).isNull();
         assertThat(events).contains(RunStatus.FAILED).doesNotContain(RunStatus.COMPLETED);
         assertThat(reportsDir.resolve("report-" + run.getId() + ".md")).doesNotExist();
+    }
+
+    @Test
+    void unexpectedExceptionTextIsNotSavedOrStreamed() {
+        PlannerAgent planner = new PlannerAgent(null, null) {
+            @Override public PlannerResult plan(String runId, int seq, String query, ResearchDepth depth) {
+                throw new IllegalStateException("DB_PASS=example-secret");
+            }
+        };
+        ResearchOrchestrator orchestrator = new ResearchOrchestrator(
+                planner, null, null, null, null, null, null, new CostTracker(), reportsDir.toString());
+        List<String> messages = new ArrayList<>();
+        Run run = orchestrator.executeRun("Test query", ResearchDepth.QUICK, 1500,
+                (id, status, agent, message, tokensIn, tokensOut, cost) -> messages.add(message));
+
+        assertThat(run.getStatus()).isEqualTo(RunStatus.FAILED);
+        assertThat(run.getFailureReason()).doesNotContain("example-secret");
+        assertThat(String.join(" ", messages)).doesNotContain("example-secret");
     }
 }

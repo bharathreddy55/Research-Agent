@@ -8,15 +8,20 @@
 | --- | --- | --- |
 | Frontend TypeScript and production build | Passed | Does not exercise the browser or backend. |
 | Frontend Oxlint | Passed with no warnings | Static checks only. |
+| Java regression suite after failure handling fix | 167 tests, 0 failures, 0 errors | Tests do not replace a hosted run. |
 | Saved fixture evaluation | Passed: 7 synthetic cases; 6 quote matches, 5 valid rendered selections, 2 exact selections, 3 uncertainty labels | Hand-authored fixtures, not real-provider accuracy. |
 | Local Compose startup | PostgreSQL 16, RabbitMQ, Redis, backend, and frontend started with disposable credentials; Flyway applied V1–V4 on a fresh database | Local HTTP stack with an explicit mock LLM; not hosted HTTPS or real-provider acceptance. |
 | Local API smoke | Readiness 200; other Actuator endpoint and anonymous history 401; Alice created/read a run; Bob's run, report, trace, sources, claims, PDF, and history denied; logout revoked access | Checked via HTTP API, not a browser. |
 | Saved progress replay | A controlled provider-failed run retained six ordered events; reconnecting with a cursor omitted the previously delivered event | Local test of terminal replay only; live disconnect during a running job is pending. |
+| Rebuilt failure path | A fresh local run failed when search providers were unavailable; its saved failure reason and terminal event used the controlled public message | No real-provider success is claimed. |
+| Served frontend bundle | Nginx returned the rebuilt JavaScript containing the corrected failed-run message | Authenticated visual recheck after the backend session reset remains pending. |
 | Backup restore | `pg_dump` and `pg_restore` into a separate local PostgreSQL database succeeded; restored schema v4, one run, six events, and one outbox row | Local restore, not the managed staging backup service. |
 | Readiness fault check | Stopping local Redis changed readiness from 200/UP to 503/DOWN; restarting Redis restored 200/UP | Local service failure only; hosted routing and alert delivery remain pending. |
-| Browser preview | Vite started, but the in-app browser could not connect to its loopback URL and Chrome browser control was unavailable | No visual or keyboard result is claimed. |
+| Local browser review | Signed-in dashboard rendered at a 520 px viewport; history, pipeline, tabs, and trace table were inspected. The document width was 505 px, below the 520 px viewport. The trace table and pipeline scroll within their cards. A failed run exposed a misleading “Report is generating” message, which was corrected afterward. | Rebuilt UI confirmation, keyboard operation, desktop layout, and hosted behavior remain pending. |
 
-The frontend review fixed a stale run-detail response replacing the currently selected run, cleared prior run content on selection, kept the current run visible when a new-run request fails, removed an unverified “engine online” claim, restricted source links to HTTP(S), made run history keyboard-operable, labelled form controls and selected views, and made the main layout and wide content scroll on narrow screens. Build and lint verify the code compiles; browser appearance and behavior remain pending.
+The frontend review fixed a stale run-detail response replacing the currently selected run, cleared prior run content on selection, kept the current run visible when a new-run request fails, removed an unverified “engine online” claim, restricted source links to HTTP(S), made run history keyboard-operable, labelled form controls and selected views, and made the main layout and wide content scroll on narrow screens. Build and lint verify the code compiles; desktop, keyboard, and hosted browser checks remain pending.
+
+The local browser review also exposed a failed-run empty state that claimed a report was still generating. The frontend now distinguishes failed, cancelled, completed-without-report, and in-progress runs. The worker now maps unexpected exceptions to a fixed public failure reason so exception text is not stored or sent in progress events; a regression test uses a secret-like exception message.
 
 ## Staging acceptance matrix
 

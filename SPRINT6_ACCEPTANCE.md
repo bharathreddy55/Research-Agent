@@ -1,6 +1,6 @@
 # Sprint 6 acceptance record — in progress
 
-**Candidate:** based on local commit `1002669` plus the frontend changes in this sprint. Record the final commit, deployed image digest, staging URL, Flyway schema version, provider configuration, test run IDs, operator, reviewer, and date when a staging deployment exists.
+**Candidate:** local `main` through the broker recovery and log privacy check. Record the deployed commit, image digest, staging URL, Flyway schema version, provider configuration, test run IDs, operator, reviewer, and date when a staging deployment exists.
 
 ## Verified in this workspace
 
@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | Frontend TypeScript and production build | Passed | Does not exercise the browser or backend. |
 | Frontend Oxlint | Passed with no warnings | Static checks only. |
-| Java regression suite after failure handling fix | 167 tests, 0 failures, 0 errors | Tests do not replace a hosted run. |
+| Java regression suite after failure handling fix | 168 tests, 0 failures, 0 errors | Tests do not replace a hosted run. |
 | Saved fixture evaluation | Passed: 7 synthetic cases; 6 quote matches, 5 valid rendered selections, 2 exact selections, 3 uncertainty labels | Hand-authored fixtures, not real-provider accuracy. |
 | Local Compose startup | PostgreSQL 16, RabbitMQ, Redis, backend, and frontend started with disposable credentials; Flyway applied V1–V4 on a fresh database | Local HTTP stack with an explicit mock LLM; not hosted HTTPS or real-provider acceptance. |
 | Local API smoke | Readiness 200; other Actuator endpoint and anonymous history 401; Alice created/read a run; Bob's run, report, trace, sources, claims, PDF, and history denied; logout revoked access | Checked via HTTP API, not a browser. |
@@ -17,11 +17,14 @@
 | Served frontend bundle | Nginx returned the rebuilt JavaScript containing the corrected failed-run message | Authenticated visual recheck after the backend session reset remains pending. |
 | Backup restore | `pg_dump` and `pg_restore` into a separate local PostgreSQL database succeeded; restored schema v4, one run, six events, and one outbox row | Local restore, not the managed staging backup service. |
 | Readiness fault check | Stopping local Redis changed readiness from 200/UP to 503/DOWN; restarting Redis restored 200/UP | Local service failure only; hosted routing and alert delivery remain pending. |
+| Broker outage and recovery | With RabbitMQ stopped, two new runs remained in the durable outbox. After restart, the active run was delivered and failed truthfully because search was unavailable. The cancelled run stayed CANCELLED and the worker skipped its delivered job. | Local Compose check with mock LLM and no search-provider key; hosted recovery is pending. |
 | Local browser review | Signed-in dashboard rendered at a 520 px viewport; history, pipeline, tabs, and trace table were inspected. The document width was 505 px, below the 520 px viewport. The trace table and pipeline scroll within their cards. A failed run exposed a misleading “Report is generating” message, which was corrected afterward. | Rebuilt UI confirmation, keyboard operation, desktop layout, and hosted behavior remain pending. |
 
 The frontend review fixed a stale run-detail response replacing the currently selected run, cleared prior run content on selection, kept the current run visible when a new-run request fails, removed an unverified “engine online” claim, restricted source links to HTTP(S), made run history keyboard-operable, labelled form controls and selected views, and made the main layout and wide content scroll on narrow screens. Build and lint verify the code compiles; desktop, keyboard, and hosted browser checks remain pending.
 
 The local browser review also exposed a failed-run empty state that claimed a report was still generating. The frontend now distinguishes failed, cancelled, completed-without-report, and in-progress runs. The worker now maps unexpected exceptions to a fixed public failure reason so exception text is not stored or sent in progress events; a regression test uses a secret-like exception message.
+
+The broker recovery check exposed private research queries in worker and search logs. Worker, search, web-reader, event publisher, PDF, planner, SSE bridge, and monitor logs now omit query text, full URLs, event text, and raw exception messages. Web-reader failure responses and unexpected worker failures use fixed messages; regression tests cover exception text in both paths.
 
 ## Staging acceptance matrix
 

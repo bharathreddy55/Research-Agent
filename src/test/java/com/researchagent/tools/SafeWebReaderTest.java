@@ -115,4 +115,16 @@ class SafeWebReaderTest {
         assertThat(page.isSuccess()).isFalse();
         assertThat(page.getErrorMessage()).contains("Blocked by SSRF security guardrail");
     }
+
+    @Test
+    void fetchFailureDoesNotExposeExceptionText() {
+        reader.setDnsResolver(host -> {
+            throw new java.io.IOException("resolver token=private-test-secret");
+        });
+
+        SafeWebReader.ExtractedPage page = reader.readUrl("https://example.com/research");
+
+        assertThat(page.isSuccess()).isFalse();
+        assertThat(page.getErrorMessage()).isEqualTo("Fetch failed");
+    }
 }

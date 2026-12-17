@@ -33,7 +33,7 @@ public class OperationsMonitor {
             if (overdue > 0) log.warn("operations_signal=outbox_overdue count={}", overdue);
             if (failed > 0) log.warn("operations_signal=recent_failed_runs count={}", failed);
         } catch (Exception ex) {
-            log.error("operations_signal=monitor_query_failed", ex);
+            log.error("operations_signal=monitor_query_failed error_type={}", ex.getClass().getSimpleName());
         }
     }
 }

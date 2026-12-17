@@ -72,7 +72,7 @@ public class RedisSseBridgeService implements MessageListener {
                 container.start();
             }
         } catch (Exception e) {
-            log.warn("Could not register Redis event wake-up listener: {}", e.getMessage());
+            log.warn("Could not register Redis event wake-up listener (error type: {})", e.getClass().getSimpleName());
         }
     }
 
@@ -121,7 +121,7 @@ public class RedisSseBridgeService implements MessageListener {
                 else sendLegacy(runId, client, payloadJson, node.path("status").asText("EVENT"));
             }
         } catch (Exception error) {
-            log.warn("Could not forward event wake-up: {}", error.getMessage());
+            log.warn("Could not forward event wake-up (error type: {})", error.getClass().getSimpleName());
         }
     }
 
@@ -154,7 +154,7 @@ public class RedisSseBridgeService implements MessageListener {
                     if (replay.events().size() < PAGE_SIZE) return;
                 }
             } catch (Exception error) {
-                log.debug("Closing progress stream for run {}: {}", runId, error.getMessage());
+                log.debug("Closing progress stream for run {} (error type: {})", runId, error.getClass().getSimpleName());
                 client.closed = true;
                 removeClient(runId, client);
                 client.emitter.completeWithError(error);

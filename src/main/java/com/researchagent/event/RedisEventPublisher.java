@@ -78,11 +78,11 @@ public class RedisEventPublisher implements RunEventListener {
         try {
             if (redisTemplate != null) {
                 redisTemplate.convertAndSend(channel, payload);
-                log.debug("Published event to {} — agent={} msg={}", channel, agentName, message);
+                log.debug("Published event for run {} agent {}", runId, agentName);
             }
         } catch (Exception e) {
             // The event is already durable; the bridge also polls for missed signals.
-            log.warn("Failed to publish Redis event for run {} agent {}: {}", runId, agentName, e.getMessage());
+            log.warn("Failed to publish Redis event for run {} agent {} (error type: {})", runId, agentName, e.getClass().getSimpleName());
         }
 
         try {
@@ -115,7 +115,7 @@ public class RedisEventPublisher implements RunEventListener {
         try {
             return objectMapper.writeValueAsString(payload);
         } catch (JsonProcessingException e) {
-            log.error("Cannot serialize Redis event: {}", e.getMessage());
+            log.error("Cannot serialize Redis event (error type: {})", e.getClass().getSimpleName());
             return null;
         }
     }

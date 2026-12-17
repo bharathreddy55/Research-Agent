@@ -69,8 +69,8 @@ public class PdfReportService {
             builder.run();
             return os.toByteArray();
         } catch (Exception e) {
-            log.error("Failed to render PDF for run {}: {}", report.getRunId(), e.getMessage(), e);
-            throw new RuntimeException("PDF generation failed: " + e.getMessage(), e);
+            log.error("Failed to render PDF for run {} (error type: {})", report.getRunId(), e.getClass().getSimpleName());
+            throw new RuntimeException("PDF generation failed", e);
         }
     }
 
@@ -89,8 +89,8 @@ public class PdfReportService {
             log.info("Saved PDF report to {}", pdfPath);
             return pdfPath;
         } catch (IOException e) {
-            log.error("Failed to write PDF report to disk for run {}: {}", report.getRunId(), e.getMessage());
-            throw new RuntimeException("Could not save PDF report: " + e.getMessage(), e);
+            log.error("Failed to write PDF report to disk for run {} (error type: {})", report.getRunId(), e.getClass().getSimpleName());
+            throw new RuntimeException("Could not save PDF report", e);
         }
     }
 

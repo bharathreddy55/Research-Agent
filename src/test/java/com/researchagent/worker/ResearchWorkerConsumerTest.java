@@ -31,6 +31,7 @@ class ResearchWorkerConsumerTest {
 
     private final List<String> statusUpdates    = new ArrayList<>();
     private final List<String> failedRuns       = new ArrayList<>();
+    private final List<String> failureReasons   = new ArrayList<>();
     private final AtomicBoolean orchestratorCalled = new AtomicBoolean(false);
     private final AtomicReference<String> executedRunId = new AtomicReference<>();
     private final AtomicBoolean dailyCapWouldExceed = new AtomicBoolean(false);
@@ -56,6 +57,7 @@ class ResearchWorkerConsumerTest {
     void setUp() {
         statusUpdates.clear();
         failedRuns.clear();
+        failureReasons.clear();
         orchestratorCalled.set(false);
         executedRunId.set(null);
         dailyCapWouldExceed.set(false);
@@ -110,6 +112,7 @@ class ResearchWorkerConsumerTest {
             @Override
             public void failRun(String runId, String reason) {
                 failedRuns.add(runId);
+                failureReasons.add(reason);
             }
             @Override public void failRun(String runId, String attemptId, String reason) { failRun(runId, reason); }
         };
@@ -196,7 +199,7 @@ class ResearchWorkerConsumerTest {
             @Override
             public Run executeRun(String runId, String query, ResearchDepth depth,
                                   long budgetCapPaise, com.researchagent.agent.RunEventListener listener) {
-                throw new RuntimeException("LLM API timeout");
+                throw new RuntimeException("LLM API timeout; token=private-test-secret");
             }
         };
         workerConsumer = new ResearchWorkerConsumer(
@@ -204,9 +207,12 @@ class ResearchWorkerConsumerTest {
 
         assertThatThrownBy(() -> workerConsumer.handleResearchJob(message))
                 .isInstanceOf(RuntimeException.class)
-                .hasMessageContaining("run-300");
+                .hasMessageContaining("run-300")
+                .hasNoCause()
+                .hasMessageNotContaining("private-test-secret");
 
         assertThat(failedRuns).contains("run-300");
+        assertThat(failureReasons).containsExactly("Worker failed unexpectedly");
     }
     @Test
     void cancelledQueuedJobIsAcknowledgedWithoutStartingThePipeline() {

@@ -90,7 +90,7 @@ public class SafeWebReader {
                         throw new SecurityException("Redirect response missing Location header");
                     }
                     URI redirectUri = uri.resolve(location);
-                    log.info("SafeWebReader following redirect [hop {}] to: {}", redirectCount, redirectUri);
+                    log.info("SafeWebReader following redirect [hop {}]", redirectCount);
                     // Validate redirect destination immediately before following
                     validateUri(redirectUri);
                     currentUrl = redirectUri.toString();
@@ -105,7 +105,7 @@ public class SafeWebReader {
                 // Verify content type is HTML or text
                 String contentType = conn.getContentType();
                 if (contentType != null && !contentType.contains("text/html") && !contentType.contains("text/plain") && !contentType.contains("application/xhtml")) {
-                    return new ExtractedPage(targetUrl, "", "", false, "Unsupported content type: " + contentType);
+                    return new ExtractedPage(targetUrl, "", "", false, "Unsupported content type");
                 }
 
                 try (InputStream in = conn.getInputStream();
@@ -151,13 +151,13 @@ public class SafeWebReader {
 
             return new ExtractedPage(targetUrl, "", "", false, "Exceeded maximum redirects");
         } catch (SecurityException se) {
-            log.warn("SSRF Security violation blocked for URL {}: {}", targetUrl, se.getMessage());
-            return new ExtractedPage(targetUrl, "", "", false, "Blocked by SSRF security guardrail: " + se.getMessage());
+            log.warn("SSRF security guardrail blocked a URL");
+            return new ExtractedPage(targetUrl, "", "", false, "Blocked by SSRF security guardrail");
         } catch (com.researchagent.execution.RunCancelledException e) {
             throw e;
         } catch (Exception e) {
-            log.warn("Failed to fetch URL {}: {}", targetUrl, e.getMessage());
-            return new ExtractedPage(targetUrl, "", "", false, "Fetch failed: " + e.getMessage());
+            log.warn("Failed to fetch a URL (error type: {})", e.getClass().getSimpleName());
+            return new ExtractedPage(targetUrl, "", "", false, "Fetch failed");
         }
     }
 

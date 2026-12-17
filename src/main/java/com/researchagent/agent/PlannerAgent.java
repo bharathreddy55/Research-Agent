@@ -143,7 +143,7 @@ public class PlannerAgent {
                     .rationale(rationale)
                     .build();
         } catch (Exception e) {
-            log.warn("Failed to parse Planner JSON: {}", e.getMessage());
+            log.warn("Failed to parse Planner JSON (error type: {})", e.getClass().getSimpleName());
             return null;
         }
     }

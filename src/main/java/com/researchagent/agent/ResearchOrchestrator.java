@@ -390,7 +390,7 @@ public class ResearchOrchestrator {
             Files.writeString(filePath, markdown);
             return filePath;
         } catch (IOException e) {
-            log.warn("Failed to write report markdown to disk: {}", e.getMessage());
+            log.warn("Failed to write report markdown to disk (error type: {})", e.getClass().getSimpleName());
             return Paths.get(reportsOutputDir, "report-" + runId + ".md");
         }
     }

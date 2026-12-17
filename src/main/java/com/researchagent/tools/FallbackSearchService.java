@@ -51,7 +51,7 @@ public class FallbackSearchService implements SearchService {
     @Override
     public SearchOutcome searchOutcome(String query, int maxResults) {
         com.researchagent.execution.RunControl.checkActive();
-        log.info("Executing Fallback search for query: '{}'", query);
+        log.info("Executing fallback search");
         List<SearchResult> results = new ArrayList<>();
         try {
             String encodedQuery = URLEncoder.encode(query, StandardCharsets.UTF_8);

@@ -86,7 +86,7 @@ public class ResearchWorkerConsumer {
     @RabbitListener(queues = RabbitMQConfig.RESEARCH_JOBS_QUEUE)
     public void handleResearchJob(ResearchJobMessage message) {
         String runId = message.getRunId();
-        log.info("Worker received research job for run {} — query: {}", runId, message.getQuery());
+        log.info("Worker received research job for run {}", runId);
 
         Optional<String> claimed = persistenceService.claimRun(runId, workerId);
         if (claimed.isEmpty()) {
@@ -148,9 +148,9 @@ public class ResearchWorkerConsumer {
             log.warn("Worker {} lost lease for run {}; discarding stale result", workerId, runId);
         } catch (Exception e) {
             // Persist failure unless cancellation/another terminal transition won.
-            log.error("Unhandled exception processing run {}: {}", runId, e.getMessage(), e);
+            log.error("Unhandled exception processing run {} (error type: {})", runId, e.getClass().getSimpleName());
             try {
-                persistenceService.failRun(runId, attemptId, e.getMessage());
+                persistenceService.failRun(runId, attemptId, "Worker failed unexpectedly");
                 if (persistenceService.isCancellationRequested(runId)) {
                     log.info("Run {} was cancelled while an operation failed; acknowledging without retry", runId);
                     return;
@@ -159,10 +159,10 @@ public class ResearchWorkerConsumer {
                 log.warn("Worker {} no longer owns run {}; ignoring stale failure", workerId, runId);
                 return;
             } catch (Exception dbEx) {
-                log.error("Failed to persist FAILED status for run {}: {}", runId, dbEx.getMessage());
+                log.error("Failed to persist FAILED status for run {} (error type: {})", runId, dbEx.getClass().getSimpleName());
             }
             // Ask AMQP to redeliver on error; terminal rows will not execute again.
-            throw new RuntimeException("Research job failed for runId=" + runId, e);
+            throw new RuntimeException("Research job failed for runId=" + runId);
         }
     }
 
@@ -200,7 +200,7 @@ public class ResearchWorkerConsumer {
         try {
             return ResearchDepth.valueOf(depthStr.toUpperCase());
         } catch (IllegalArgumentException e) {
-            log.warn("Unknown depth '{}', defaulting to STANDARD", depthStr);
+            log.warn("Unknown research depth for run; defaulting to STANDARD");
             return ResearchDepth.STANDARD;
         }
     }

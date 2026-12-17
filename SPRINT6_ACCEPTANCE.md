@@ -20,7 +20,8 @@
 | Backup restore | `pg_dump` and `pg_restore` into a separate local PostgreSQL database succeeded; restored schema v4, one run, six events, and one outbox row | Local restore, not the managed staging backup service. |
 | Readiness fault check | Stopping local Redis changed readiness from 200/UP to 503/DOWN; restarting Redis restored 200/UP | Local service failure only; hosted routing and alert delivery remain pending. |
 | Broker outage and recovery | With RabbitMQ stopped, two new runs remained in the durable outbox. After restart, the active run was delivered and failed truthfully because search was unavailable. The cancelled run stayed CANCELLED and the worker skipped its delivered job. | Local Compose check with mock LLM and no search-provider key; hosted recovery is pending. |
-| Local browser review | Signed-in dashboard rendered at a 520 px viewport; history, pipeline, tabs, and trace table were inspected. The document width was 505 px, below the 520 px viewport. The trace table and pipeline scroll within their cards. A failed run exposed a misleading “Report is generating” message, which was corrected afterward. | Rebuilt UI confirmation, keyboard operation, desktop layout, and hosted behavior remain pending. |
+| Local browser review | Signed-in dashboard rendered at a 520 px viewport; history, pipeline, tabs, and trace table were inspected. The document width was 505 px, below the 520 px viewport. The trace table and pipeline scroll within their cards. The rebuilt failed-run empty state was confirmed. | Broader accessibility and hosted behavior remain pending. |
+| Desktop keyboard review | At a 1280 px viewport, the signed-in dashboard laid out the form and run details side by side. Enter selected a past run and changed to Step Traces. After rebuilding, the depth choices had a shared accessible label, and a failed run displayed its status and saved reason. The narrower viewport still contained the failure panel within its card. | Screen reader operation and hosted behavior remain pending. |
 
 The frontend review fixed a stale run-detail response replacing the currently selected run, cleared prior run content on selection, kept the current run visible when a new-run request fails, removed an unverified “engine online” claim, restricted source links to HTTP(S), made run history keyboard-operable, labelled form controls and selected views, and made the main layout and wide content scroll on narrow screens. Build and lint verify the code compiles; desktop, keyboard, and hosted browser checks remain pending.
 
@@ -31,6 +32,8 @@ The broker recovery check exposed private research queries in worker and search 
 The dashboard now exposes older run history through a paginated “Load older runs” control, deduplicates rows when a new run shifts page boundaries, and reports history loading errors with a retry action. The backend orders equal timestamps by run ID for stable pagination. Browser verification of this interaction remains pending.
 
 The dashboard now lists the saved report versions for the selected run. Selecting a version loads its own content, and the PDF action requests that same version. The version list is scoped to the run owner and uses stored version numbers, so older histories with gaps remain navigable. The previous-revision text view remains available for comparisons.
+
+The desktop keyboard review prompted a visible run status and saved failure reason in the detail panel, plus a fieldset legend for the depth choices. These were rechecked in the rebuilt browser bundle.
 
 ## Staging acceptance matrix
 

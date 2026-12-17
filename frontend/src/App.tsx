@@ -770,8 +770,8 @@ function Dashboard() {
                 />
               </div>
 
-              <div className="form-group">
-                <label className="form-label block text-sm font-medium text-text-muted mb-2">Depth Level</label>
+              <fieldset className="form-group">
+                <legend className="form-label block text-sm font-medium text-text-muted mb-2">Depth Level</legend>
                 <div className="depth-selector grid grid-cols-3 gap-2">
                   {(['QUICK', 'STANDARD', 'DEEP'] as const).map((d) => (
                     <button
@@ -788,7 +788,7 @@ function Dashboard() {
                     </button>
                   ))}
                 </div>
-              </div>
+              </fieldset>
 
               <div className="form-group">
                 <label htmlFor="budget-cap" className="form-label block text-sm font-medium text-text-muted mb-2">
@@ -867,6 +867,7 @@ function Dashboard() {
                 <div>
                   <h2 className="run-headline text-lg font-semibold text-text-h">{runData?.query || 'Executing Research Task'}</h2>
                   <span className="run-id-tag text-xs text-text-muted">ID: {activeRunId}</span>
+                  {runData && <p role="status" className="mt-2 text-sm text-text-muted">Status: {runData.status}</p>}
                 </div>
                 {isStreaming && (
                   <button
@@ -882,6 +883,11 @@ function Dashboard() {
                 <p role="status" className="text-sm text-text-muted mb-4">
                   Cancellation requested. A call already in progress may finish and incur a charge.
                   Final usage may update after that call returns.
+                </p>
+              )}
+              {runData?.status === 'FAILED' && (
+                <p role="alert" className="mb-4 rounded-lg border border-accent-red p-3 text-sm text-accent-red">
+                  {runData.failureReason || 'Research stopped before a report could be saved.'}
                 </p>
               )}
 

@@ -22,6 +22,7 @@
 | Broker outage and recovery | With RabbitMQ stopped, two new runs remained in the durable outbox. After restart, the active run was delivered and failed truthfully because search was unavailable. The cancelled run stayed CANCELLED and the worker skipped its delivered job. | Local Compose check with mock LLM and no search-provider key; hosted recovery is pending. |
 | Local browser review | Signed-in dashboard rendered at a 520 px viewport; history, pipeline, tabs, and trace table were inspected. The document width was 505 px, below the 520 px viewport. The trace table and pipeline scroll within their cards. The rebuilt failed-run empty state was confirmed. | Broader accessibility and hosted behavior remain pending. |
 | Desktop keyboard review | At a 1280 px viewport, the signed-in dashboard laid out the form and run details side by side. Enter selected a past run and changed to Step Traces. After rebuilding, the depth choices had a shared accessible label, and a failed run displayed its status and saved reason. The narrower viewport still contained the failure panel within its card. | Screen reader operation and hosted behavior remain pending. |
+| Local browser account switch | Alice's five runs were visible. After sign-out, Bob signed in and saw an empty history with none of Alice's run content. Bob then signed out. | Local disposable accounts; hosted cookie, expiry, and cross-account checks remain pending. |
 
 The frontend review fixed a stale run-detail response replacing the currently selected run, cleared prior run content on selection, kept the current run visible when a new-run request fails, removed an unverified “engine online” claim, restricted source links to HTTP(S), made run history keyboard-operable, labelled form controls and selected views, and made the main layout and wide content scroll on narrow screens. Build and lint verify the code compiles; desktop, keyboard, and hosted browser checks remain pending.
 
@@ -34,6 +35,8 @@ The dashboard now exposes older run history through a paginated “Load older ru
 The dashboard now lists the saved report versions for the selected run. Selecting a version loads its own content, and the PDF action requests that same version. The version list is scoped to the run owner and uses stored version numbers, so older histories with gaps remain navigable. The previous-revision text view remains available for comparisons. Local browser selection, versioned PDF responses, and PDF text were verified using two disposable saved versions.
 
 The browser fixture inserted 21 clearly named runs and two reports into the local database. After verification, both reports and all 21 fixture runs were deleted; database counts confirmed zero remaining fixture rows and the original five Alice runs remained. The dashboard was reloaded to clear the fixture from view.
+
+The local browser account-switch check confirmed that signing out of Alice and into Bob cleared Alice's history from the dashboard. Docker Desktop had stopped before this check; it was restarted, the existing Compose stack was brought back up, and readiness returned 200 before the browser check.
 
 The desktop keyboard review prompted a visible run status and saved failure reason in the detail panel, plus a fieldset legend for the depth choices. These were rechecked in the rebuilt browser bundle.
 

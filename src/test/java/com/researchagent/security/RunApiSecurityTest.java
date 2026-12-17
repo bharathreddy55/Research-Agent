@@ -82,6 +82,14 @@ class RunApiSecurityTest {
     }
 
     @Test
+    void healthProbesArePublicButOtherActuatorEndpointsAreClosed() throws Exception {
+        // The test web slice omits Actuator controllers, so an authorized probe reaches 404.
+        mvc.perform(get("/actuator/health/liveness")).andExpect(status().isNotFound());
+        mvc.perform(get("/actuator/health/readiness")).andExpect(status().isNotFound());
+        mvc.perform(get("/actuator/env")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void loginRejectsWrongPasswordAndRequiresCsrf() throws Exception {
         mvc.perform(post("/api/auth/login").param("username", "alice").param("password", PASSWORD))
                 .andExpect(status().isForbidden());
@@ -272,7 +280,7 @@ class RunApiSecurityTest {
         @Bean ResearchJobProducer producer(Fixture f) { return new ResearchJobProducer(null) {
             @Override public void enqueueJob(String id, String user, String query, String depth, long budget) { f.jobs.add(user); }
         }; }
-        @Bean RateLimiterService limiter() { return new RateLimiterService(null, null) {
+        @Bean RateLimiterService limiter() { return new RateLimiterService(null) {
             @Override public boolean allowRun(String user) { return true; }
         }; }
         @Bean RedisEventPublisher publisher(ObjectMapper mapper) { return new RedisEventPublisher(null, mapper); }

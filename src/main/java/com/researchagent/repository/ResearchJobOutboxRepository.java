@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Optional;
 
 public interface ResearchJobOutboxRepository extends JpaRepository<ResearchJobOutboxEntity, String> {
+    long countByStatusInAndCreatedAtBefore(List<String> statuses, Instant createdAt);
     @Query("select o.runId from ResearchJobOutboxEntity o where "
             + "(o.status = 'PENDING' and o.nextAttemptAt <= :now) or "
             + "(o.status = 'CLAIMED' and o.leaseExpiresAt <= :now) order by o.createdAt asc")

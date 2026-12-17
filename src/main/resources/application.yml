@@ -104,6 +104,20 @@ research-agent:
   reports:
     output-dir: ./reports
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db,rabbit,redis
+
 logging:
   level:
     com.researchagent: INFO

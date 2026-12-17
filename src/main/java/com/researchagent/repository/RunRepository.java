@@ -11,12 +11,15 @@ import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Collection;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
 @Repository
 public interface RunRepository extends JpaRepository<RunEntity, String> {
+    long countByUserIdAndStatusIn(String userId, Collection<String> statuses);
+    long countByStatusAndFinishedAtAfter(String status, Instant finishedAt);
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT r FROM RunEntity r WHERE r.id = :id")
     Optional<RunEntity> findByIdForUpdate(@Param("id") String id);

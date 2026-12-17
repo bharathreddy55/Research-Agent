@@ -44,6 +44,15 @@ class RunServiceTest {
         final Map<String, RunEntity> store = new LinkedHashMap<>();
         final List<RunEntity> saves = new ArrayList<>();
 
+        @Override public long countByUserIdAndStatusIn(String userId, Collection<String> statuses) {
+            return store.values().stream().filter(run -> userId.equals(run.getUserId())
+                    && statuses.contains(run.getStatus())).count();
+        }
+        @Override public long countByStatusAndFinishedAtAfter(String status, Instant finishedAt) {
+            return store.values().stream().filter(run -> status.equals(run.getStatus())
+                    && run.getFinishedAt() != null && run.getFinishedAt().isAfter(finishedAt)).count();
+        }
+
         @Override public Optional<RunEntity> findById(String id) { return Optional.ofNullable(store.get(id)); }
         @Override public Optional<RunEntity> findByIdForUpdate(String id) { return findById(id); }
         @Override public Optional<String> findStatusById(String id) { return findById(id).map(RunEntity::getStatus); }
@@ -291,7 +300,7 @@ class RunServiceTest {
             }
         };
 
-        RateLimiterService stubRateLimiter = new RateLimiterService(null, null) {
+        RateLimiterService stubRateLimiter = new RateLimiterService(null) {
             @Override public boolean allowRun(String userId) { return rateLimitAllow.get(); }
         };
 

@@ -67,6 +67,8 @@ Assumption: one primary developer with owner review and service access. These ar
 
 ### Sprint 5 — Secure and operate the hosted application
 
+**Local update:** Indexed, fail-closed run admission; generic 500 responses; restricted health probes; outbox/failure log signals; and a [draft operations runbook](OPERATIONS_RUNBOOK.md) are in place. See [the Sprint 5 record](SPRINT5_OPERATIONS.md). Hosted security, backup/restore, alert delivery, and owner policy approval remain open.
+
 **Work:** Decide whether accounts remain invite-only or need self-service sign-up and recovery. Implement the chosen lifecycle and a session strategy for the selected number of backend instances. Review CSRF, CORS, cookies, secrets, ownership, PDF isolation, web-fetch SSRF controls, and trace/source-text access in the deployed configuration. Add readiness checks, structured logs, alerts for failed jobs and outbox backlog, database backups, a restore runbook, and retention/deletion rules. Document dependency/image updates.
 
 **Exit:** A user cannot read another user's run, replay, source, trace, report, or PDF. Logout/session loss revokes live access. Operators can detect a stuck job, restore a backup, and roll back a bad deployment. The owner approves account and retention policy.

@@ -9,7 +9,10 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 
 @Entity
-@Table(name = "runs", indexes = @Index(name = "idx_runs_status_lease", columnList = "status,lease_expires_at"))
+@Table(name = "runs", indexes = {
+        @Index(name = "idx_runs_status_lease", columnList = "status,lease_expires_at"),
+        @Index(name = "idx_runs_user_status", columnList = "user_id,status")
+})
 public class RunEntity {
 
     @Id

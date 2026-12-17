@@ -1,0 +1,43 @@
+# Sprint 6 acceptance record — in progress
+
+**Candidate:** based on local commit `1002669` plus the frontend changes in this sprint. Record the final commit, deployed image digest, staging URL, Flyway schema version, provider configuration, test run IDs, operator, reviewer, and date when a staging deployment exists.
+
+## Verified in this workspace
+
+| Check | Result | Limit |
+| --- | --- | --- |
+| Frontend TypeScript and production build | Passed | Does not exercise the browser or backend. |
+| Frontend Oxlint | Passed with no warnings | Static checks only. |
+| Saved fixture evaluation | Passed: 7 synthetic cases; 6 quote matches, 5 valid rendered selections, 2 exact selections, 3 uncertainty labels | Hand-authored fixtures, not real-provider accuracy. |
+| Local Compose startup | PostgreSQL 16, RabbitMQ, Redis, backend, and frontend started with disposable credentials; Flyway applied V1–V4 on a fresh database | Local HTTP stack with an explicit mock LLM; not hosted HTTPS or real-provider acceptance. |
+| Local API smoke | Readiness 200; other Actuator endpoint and anonymous history 401; Alice created/read a run; Bob's run, report, trace, sources, claims, PDF, and history denied; logout revoked access | Checked via HTTP API, not a browser. |
+| Saved progress replay | A controlled provider-failed run retained six ordered events; reconnecting with a cursor omitted the previously delivered event | Local test of terminal replay only; live disconnect during a running job is pending. |
+| Backup restore | `pg_dump` and `pg_restore` into a separate local PostgreSQL database succeeded; restored schema v4, one run, six events, and one outbox row | Local restore, not the managed staging backup service. |
+| Readiness fault check | Stopping local Redis changed readiness from 200/UP to 503/DOWN; restarting Redis restored 200/UP | Local service failure only; hosted routing and alert delivery remain pending. |
+| Browser preview | Vite started, but the in-app browser could not connect to its loopback URL and Chrome browser control was unavailable | No visual or keyboard result is claimed. |
+
+The frontend review fixed a stale run-detail response replacing the currently selected run, cleared prior run content on selection, kept the current run visible when a new-run request fails, removed an unverified “engine online” claim, restricted source links to HTTP(S), made run history keyboard-operable, labelled form controls and selected views, and made the main layout and wide content scroll on narrow screens. Build and lint verify the code compiles; browser appearance and behavior remain pending.
+
+## Staging acceptance matrix
+
+Mark each row PASS or FAIL only after observing it in the deployed environment. Attach screenshots, response IDs, run IDs, and relevant logs without credentials or private source text.
+
+| Scenario | Required observation | Status |
+| --- | --- | --- |
+| Migration and health | Candidate starts on fresh and restored PostgreSQL; Flyway reaches V4; liveness and readiness pass, and readiness fails when a required service is unavailable | PENDING |
+| Two-account login and ownership | Both invited users sign in; each sees only their own runs; other user's run, trace, sources, claims, report, PDF, and stream return denial | PENDING |
+| New run and reconnect | Run commits, queues, streams ordered progress; browser disconnect/reload resumes without duplicate or missing saved events | PENDING |
+| Cancellation | Queued and active cancellation persist; no new model/search call starts after cancellation checkpoint; final usage is shown after any in-flight call returns | PENDING |
+| Terminal outcomes | Completed, provider-failed, and source-empty runs show truthful status and useful failure/empty-state text | PENDING |
+| Evidence and revisions | Saved quotation passage matches the source snapshot; evidence caveats are visible; v1 and v2 report retrieval work where revisions exist | PENDING |
+| PDF | Current and versioned PDFs download, preserve report structure, and cannot fetch internal URLs during rendering | PENDING |
+| Logout and session loss | Sign-out and expiry revoke API and live-stream access; a new sign-in does not inherit the old user's data | PENDING |
+| Browser and accessibility | Desktop and narrow mobile layouts, keyboard navigation, focus indication, labels, tables, long source text, and error states are checked in a browser | PENDING |
+| Real-provider evaluation | Frozen runs and source snapshots are reviewed with support labels and rationales; publish denominators and limitations | PENDING |
+| Recovery | Backup restores into a separate database; a bad image can roll back with the schema constraints documented in the runbook | PENDING |
+
+## Release decision
+
+**Not accepted for a hosted pilot yet.** The local stack uses an explicit mock LLM and has no real search-provider key; its sample run correctly ended in FAILED when searches were unavailable. An operator must provide the staging services and HTTPS route, two test accounts, provider credentials, backup location, and alert destination. The owner must approve the account/recovery and retention policy recorded in [Sprint 5](SPRINT5_OPERATIONS.md). No real-provider accuracy figure or browser acceptance is claimed from the synthetic fixture.
+
+**Next owner inputs:** choose an HTTPS staging deployment and provide real AI/search provider keys through environment secrets. The local Docker stack and disposable two-account setup are now running. Keep keys out of chat and Git.

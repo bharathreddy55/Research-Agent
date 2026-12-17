@@ -75,6 +75,8 @@ Assumption: one primary developer with owner review and service access. These ar
 
 ### Sprint 6 — End-to-end acceptance
 
+**Local update:** Frontend run switching, source links, keyboard controls, and narrow-screen layout were improved. The build, lint, and synthetic evaluation pass. A local Compose stack passed fresh Flyway V4 migration, two-account API ownership, progress replay, backup restore, and a Redis readiness failure/recovery check. The [Sprint 6 acceptance matrix](SPRINT6_ACCEPTANCE.md) keeps hosted HTTPS, browser, and real-provider scenarios pending.
+
 **Work:** On staging with real providers and two accounts, exercise sign-in; a new run; live stream; disconnect/reconnect; cancellation; completed, failed, and source-empty runs; saved evidence; report revisions; PDF; logout; and cross-user denial. Check main browser layouts and accessibility. Run the labelled evaluation from Sprint 2 and publish only supported conclusions. Fix release-blocking defects and rerun affected scenarios.
 
 **Exit:** An acceptance record links the commit, environment, migration version, check results, browser observations, known limits, and owner approval. The private-pilot definition is met without manual database edits during normal use.

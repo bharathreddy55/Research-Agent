@@ -135,6 +135,15 @@ const AGENT_ORDER = [
 
 const API_BASE = `${API_ORIGIN}/api/runs`;
 
+const safeExternalUrl = (value: string): string | null => {
+  try {
+    const url = new URL(value);
+    return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password ? url.href : null;
+  } catch {
+    return null;
+  }
+};
+
 // Components
 const MarkdownRenderer = ({ content }: { content: string }) => (
   <div className="markdown-body">
@@ -246,10 +255,12 @@ const useEventSource = (
   const onTerminalRef = useRef(onTerminal);
   const onConnectionRef = useRef(onConnection);
   const onReconcileRef = useRef(onReconcile);
-  onMessageRef.current = onMessage;
-  onTerminalRef.current = onTerminal;
-  onConnectionRef.current = onConnection;
-  onReconcileRef.current = onReconcile;
+  useEffect(() => {
+    onMessageRef.current = onMessage;
+    onTerminalRef.current = onTerminal;
+    onConnectionRef.current = onConnection;
+    onReconcileRef.current = onReconcile;
+  });
 
   useEffect(() => {
     if (!runId || !active) return;
@@ -429,11 +440,11 @@ function Dashboard() {
   const [streamLogs, setStreamLogs] = useState<StreamEvent[]>([]);
   const [currentAgent, setCurrentAgent] = useState<string>('PLANNER');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [actionError, setActionError] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
   const [streamConnection, setStreamConnection] = useState<StreamConnection>('CONNECTING');
   const [streamGap, setStreamGap] = useState(false);
   const activeRunIdRef = useRef<string | null>(null);
-  activeRunIdRef.current = activeRunId;
   const seenEventsRef = useRef<Set<string>>(new Set());
 
   // Tabs & Views
@@ -446,6 +457,8 @@ function Dashboard() {
   const [showDraftDiff, setShowDraftDiff] = useState(false);
 
   const logEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => { activeRunIdRef.current = activeRunId; }, [activeRunId]);
 
   // Load past runs on startup
   useEffect(() => {
@@ -515,16 +528,16 @@ function Dashboard() {
     },
   );
 
-  const fetchPastRuns = async () => {
+  async function fetchPastRuns() {
     try {
       const data = await runService.listRuns();
       setPastRuns(data);
     } catch (e) {
       console.warn('Could not fetch past runs:', e);
     }
-  };
+  }
 
-  const fetchRunDetails = async (runId: string) => {
+  async function fetchRunDetails(runId: string) {
     try {
       const [runRes, reportRes, traceRes, sourceRes, claimRes] = await Promise.allSettled([
         runService.getRun(runId),
@@ -533,6 +546,8 @@ function Dashboard() {
         runService.getSources(runId),
         runService.getClaims(runId),
       ]);
+
+      if (activeRunIdRef.current !== runId) return;
 
       if (runRes.status === 'fulfilled') {
         setRunData(runRes.value);
@@ -547,30 +562,32 @@ function Dashboard() {
     } catch (e) {
       console.warn('Error fetching run details:', e);
     }
-  };
+  }
 
   const handleSubmitRun = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!query.trim() || isSubmitting) return;
 
     setIsSubmitting(true);
-    setStreamLogs([]);
-    seenEventsRef.current.clear();
-    setStreamGap(false);
-    setStreamConnection('CONNECTING');
-    setReport(null);
-    setTraces([]);
-    setSources([]);
-    setClaims([]);
+    setActionError('');
 
     try {
       const run = await runService.createRun(query.trim(), depth, budgetCapPaise);
+      setStreamLogs([]);
+      seenEventsRef.current.clear();
+      setStreamGap(false);
+      setStreamConnection('CONNECTING');
+      setReport(null);
+      setTraces([]);
+      setSources([]);
+      setClaims([]);
+      activeRunIdRef.current = run.id;
       setActiveRunId(run.id);
       setRunData(run);
       setIsStreaming(true);
       await fetchPastRuns();
-    } catch (err: any) {
-      alert(`Network error: ${err.message}`);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not start research.');
     } finally {
       setIsSubmitting(false);
     }
@@ -578,23 +595,32 @@ function Dashboard() {
 
   const handleCancelRun = async () => {
     if (!activeRunId) return;
+    setActionError('');
     try {
       await runService.cancelRun(activeRunId);
       setIsStreaming(false);
       await fetchRunDetails(activeRunId);
       await fetchPastRuns();
     } catch (e) {
-      console.warn('Cancel failed:', e);
+      setActionError(e instanceof Error ? e.message : 'Could not cancel research.');
     }
   };
 
   const selectPastRun = (runId: string) => {
+    setActionError('');
+    activeRunIdRef.current = runId;
     setActiveRunId(runId);
     setStreamLogs([]);
     seenEventsRef.current.clear();
     setStreamGap(false);
     setStreamConnection('CONNECTING');
     const past = pastRuns.find((r) => r.id === runId);
+    setRunData(past ?? null);
+    setReport(null);
+    setTraces([]);
+    setSources([]);
+    setClaims([]);
+    setShowDraftDiff(false);
     if (past && !isTerminal(past.status)) {
       setIsStreaming(true);
     } else {
@@ -606,7 +632,7 @@ function Dashboard() {
   return (
     <div className="app-container min-h-screen flex flex-col">
       {/* Top Navbar */}
-      <header className="navbar flex items-center justify-between px-6 py-4 bg-bg-card border border-border-color rounded-xl mb-6">
+      <header className="navbar flex items-center px-4 sm:px-6 py-4 bg-bg-card border border-border-color rounded-xl mb-6">
         <div className="nav-brand flex items-center gap-3">
           <span className="brand-logo text-2xl">⚡</span>
           <div>
@@ -614,23 +640,22 @@ function Dashboard() {
             <p className="brand-subtitle text-sm text-text-muted">Your Autonomous AI Research Team, On Demand</p>
           </div>
         </div>
-        <div className="nav-status flex items-center gap-2 text-sm text-text-muted">
-          <span className={`status-dot w-2 h-2 rounded-full bg-accent-green shadow-[0_0_8px_var(--accent-green)]`}></span>
-          <span>Engine Status: <strong className="font-medium">Online (Port 8085)</strong></span>
-        </div>
       </header>
 
+      {actionError && <p role="alert" className="mb-4 rounded-lg border border-accent-red p-3 text-accent-red">{actionError}</p>}
+
       {/* Main Layout Grid */}
-      <main className="main-layout flex-1 flex gap-6">
+      <main className="main-layout flex-1 flex flex-col lg:flex-row gap-6">
         {/* Left Column: Form & History */}
-        <aside className="sidebar w-72">
+        <aside className="sidebar w-full lg:w-72 lg:shrink-0">
           {/* Launch Form Card */}
           <div className="card bg-bg-card border border-border-color rounded-xl p-6 mb-6">
             <h2 className="card-title text-lg font-semibold text-text-h mb-4">New Research Task</h2>
             <form onSubmit={handleSubmitRun} className="space-y-4">
               <div className="form-group">
-                <label className="form-label block text-sm font-medium text-text-muted mb-2">Research Query</label>
+                <label htmlFor="research-query" className="form-label block text-sm font-medium text-text-muted mb-2">Research Query</label>
                 <textarea
+                  id="research-query"
                   className="form-textarea w-full px-4 py-3 bg-bg-primary border border-border-color rounded-lg text-text-main font-mono resize-y focus:outline-none focus:border-primary"
                   rows={3}
                   placeholder="e.g. Compare quantum key distribution vs post-quantum lattice cryptography in 2026..."
@@ -647,6 +672,7 @@ function Dashboard() {
                     <button
                       key={d}
                       type="button"
+                      aria-pressed={depth === d}
                       className={`depth-btn w-full px-3 py-2 bg-bg-primary border border-border-color rounded-lg text-text-sm font-medium text-text-muted cursor-pointer flex flex-col items-center transition-all duration-200 ${depth === d ? 'border-primary bg-primary/10 text-primary' : ''}`}
                       onClick={() => setDepth(d)}
                     >
@@ -660,10 +686,11 @@ function Dashboard() {
               </div>
 
               <div className="form-group">
-                <label className="form-label block text-sm font-medium text-text-muted mb-2">
+                <label htmlFor="budget-cap" className="form-label block text-sm font-medium text-text-muted mb-2">
                   Budget Cap: <strong className="font-medium">₹{(budgetCapPaise / 100).toFixed(2)}</strong> ({budgetCapPaise} paise)
                 </label>
                 <input
+                  id="budget-cap"
                   type="range"
                   min={500}
                   max={5000}
@@ -692,10 +719,12 @@ function Dashboard() {
                 <p className="empty-msg text-center text-text-muted py-4">No prior runs recorded yet.</p>
               ) : (
                 pastRuns.map((r) => (
-                  <div
+                  <button
+                    type="button"
                     key={r.id}
-                    className={`history-item w-full px-4 py-3 bg-bg-primary border border-border-color rounded-lg cursor-pointer transition-colors duration-200 ${activeRunId === r.id ? 'border-primary' : ''}`}
+                    className={`history-item w-full text-left px-4 py-3 bg-bg-primary border border-border-color rounded-lg cursor-pointer transition-colors duration-200 ${activeRunId === r.id ? 'border-primary' : ''}`}
                     onClick={() => selectPastRun(r.id)}
+                    aria-current={activeRunId === r.id ? 'true' : undefined}
                   >
                     <div className="history-item-header flex justify-between items-start mb-2">
                       <span className={`status-badge px-2 py-1 rounded text-xs font-medium ${r.status.toLowerCase() === 'completed' ? 'bg-accent-green/20 text-accent-green' : r.status.toLowerCase() === 'failed' ? 'bg-accent-red/20 text-accent-red' : 'bg-primary/20 text-primary'}`}>
@@ -704,7 +733,7 @@ function Dashboard() {
                       <span className="history-cost text-xs text-text-muted">₹{(r.costPaise / 100).toFixed(2)}</span>
                     </div>
                     <div className="history-query text-sm text-text-main truncate">{r.query}</div>
-                  </div>
+                  </button>
                 ))
               )}
             </div>
@@ -712,11 +741,11 @@ function Dashboard() {
         </aside>
 
         {/* Right Column: Execution Pipeline, Real-time Stream & Report Tabs */}
-        <section className="content-area flex-1 flex flex-col gap-6">
+        <section className="content-area min-w-0 flex-1 flex flex-col gap-6">
           {/* Agent Pipeline Progress Bar */}
           {activeRunId && (
             <div className="card pipeline-card bg-bg-card border border-border-color rounded-xl p-6">
-              <div className="pipeline-header flex items-center justify-between mb-4">
+              <div className="pipeline-header flex flex-wrap items-start justify-between gap-3 mb-4">
                 <div>
                   <h2 className="run-headline text-lg font-semibold text-text-h">{runData?.query || 'Executing Research Task'}</h2>
                   <span className="run-id-tag text-xs text-text-muted">ID: {activeRunId}</span>
@@ -739,7 +768,8 @@ function Dashboard() {
               )}
 
               {/* Step Pipeline Visualization */}
-              <div className="pipeline-steps flex items-center justify-between relative">
+              <div className="overflow-x-auto">
+              <div className="pipeline-steps min-w-[620px] flex items-center justify-between relative">
                 <div className="absolute inset-0 h-0.5 bg-border-color"></div>
                 {AGENT_ORDER.map((agentName, idx) => {
                   const isCurrent = currentAgent === agentName && isStreaming;
@@ -758,6 +788,7 @@ function Dashboard() {
                     </div>
                   );
                 })}
+              </div>
               </div>
             </div>
           )}
@@ -787,27 +818,31 @@ function Dashboard() {
           {runData && (
             <div className="card results-card bg-bg-card border border-border-color rounded-xl p-6">
               {/* Tab Navigation */}
-              <div className="tab-nav flex border-b border-border-color pb-4 mb-6">
+              <div className="tab-nav flex overflow-x-auto border-b border-border-color pb-4 mb-6">
                 <button
                   className={`tab-btn px-4 py-2 text-sm font-medium text-text-muted hover:bg-bg-card-hover hover:text-primary rounded-lg transition-colors duration-200 ${activeTab === 'brief' ? 'bg-bg-card-hover text-primary' : ''}`}
+                  aria-pressed={activeTab === 'brief'}
                   onClick={() => setActiveTab('brief')}
                 >
                   📄 Research Brief
                 </button>
                 <button
                   className={`tab-btn px-4 py-2 text-sm font-medium text-text-muted hover:bg-bg-card-hover hover:text-primary rounded-lg transition-colors duration-200 ${activeTab === 'traces' ? 'bg-bg-card-hover text-primary' : ''}`}
+                  aria-pressed={activeTab === 'traces'}
                   onClick={() => setActiveTab('traces')}
                 >
                   🔍 Step Traces ({traces.length})
                 </button>
                 <button
                   className={`tab-btn px-4 py-2 text-sm font-medium text-text-muted hover:bg-bg-card-hover hover:text-primary rounded-lg transition-colors duration-200 ${activeTab === 'sources' ? 'bg-bg-card-hover text-primary' : ''}`}
+                  aria-pressed={activeTab === 'sources'}
                   onClick={() => setActiveTab('sources')}
                 >
                   🌐 Sources ({sources.length})
                 </button>
                 <button
                   className={`tab-btn px-4 py-2 text-sm font-medium text-text-muted hover:bg-bg-card-hover hover:text-primary rounded-lg transition-colors duration-200 ${activeTab === 'claims' ? 'bg-bg-card-hover text-primary' : ''}`}
+                  aria-pressed={activeTab === 'claims'}
                   onClick={() => setActiveTab('claims')}
                 >
                   ⚖️ Claims & Evidence ({claims.length})
@@ -819,7 +854,7 @@ function Dashboard() {
                 <div className="tab-content">
                   {report ? (
                     <div className="space-y-6">
-                      <div className="report-toolbar flex items-center justify-between">
+                      <div className="report-toolbar flex flex-wrap items-center justify-between gap-3">
                         <div className="px-4 py-2 bg-sky-500/10 text-text-main text-sm rounded-lg">
                           {report.evidenceAssessment === 'QUOTATION_ORIGIN_ONLY'
                             ? 'Quotation origin checked. Claim support and source independence are unassessed.'
@@ -865,7 +900,7 @@ function Dashboard() {
 
               {/* Tab 2: Step Traces Audit */}
               {activeTab === 'traces' && (
-                <div className="tab-content">
+                <div className="tab-content overflow-x-auto">
                   <table className="data-table w-full border-collapse">
                     <thead>
                       <tr className="bg-bg-card-hover">
@@ -903,9 +938,13 @@ function Dashboard() {
                           <span className="source-num text-xs font-medium bg-bg-primary/50 px-2 py-1 rounded">[{s.sourceNumber}]</span>
                           <span className="source-domain text-xs font-medium text-text-muted">{s.domain}</span>
                         </div>
-                        <a href={s.url} target="_blank" rel="noreferrer" className="source-title block text-sm font-medium text-primary hover:text-primary-hover mb-2">
-                          {s.title || s.url}
-                        </a>
+                        {safeExternalUrl(s.url) ? (
+                          <a href={safeExternalUrl(s.url)!} target="_blank" rel="noopener noreferrer" className="source-title block break-words text-sm font-medium text-primary hover:text-primary-hover mb-2">
+                            {s.title || s.url}
+                          </a>
+                        ) : (
+                          <span className="source-title block break-words text-sm text-text-muted mb-2">{s.title || 'Source link unavailable'}</span>
+                        )}
                         <p className="source-snippet text-xs text-text-muted">{s.snippet}</p>
                         {s.evidenceFamilyId && <p className="mt-2 text-xs text-text-muted">
                           Site: {s.registrableDomain ?? 'unknown'}{s.publisherGroup ? ` · Publisher group: ${s.publisherGroup}` : ''}<br />

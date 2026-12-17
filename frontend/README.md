@@ -1,32 +1,13 @@
-# React + TypeScript + Vite
+# ResearchAgent dashboard
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+React and Vite frontend for the ResearchAgent API. Users sign in with administrator-provisioned accounts, launch research, follow saved progress, and view their own reports, sources, evidence, traces, and PDFs.
 
-Currently, two official plugins are available:
+## Local development
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Install Node dependencies with `npm ci`, then run `npm run dev`. The browser API origin defaults to `http://localhost:8085`. To point at a different backend, create an ignored `.env.local` containing `VITE_API_ORIGIN=https://api.example.test` before starting Vite or building. This value is compiled into the browser bundle, so it must be a public browser-facing origin and never contain credentials.
 
-## React Compiler
+The backend must allow the frontend's exact origin through `AUTH_ALLOWED_ORIGINS`, and both services need HTTPS on a shared site for the current SameSite cookie policy in a hosted environment. The dashboard uses the session cookie and CSRF endpoint automatically. Browser sign-in does not create accounts; see the root README for account provisioning.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Checks
 
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
-```
-
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Run `npm run lint` and `npm run build` from this folder. These check code quality and TypeScript/build output; they do not prove that login, live streams, report retrieval, or PDF download work against a hosted backend. Use the root [Sprint 6 acceptance record](../SPRINT6_ACCEPTANCE.md) for those checks.

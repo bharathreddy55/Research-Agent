@@ -16,6 +16,7 @@
 | Local API smoke | Readiness 200; other Actuator endpoint and anonymous history 401; Alice created/read a run; Bob's run, report, trace, sources, claims, PDF, and history denied; logout revoked access | Checked via HTTP API, not a browser. |
 | Saved progress replay | A controlled provider-failed run retained six ordered events; reconnecting with a cursor omitted the previously delivered event | Local test of terminal replay only; live disconnect during a running job is pending. |
 | Queued-run browser reload | With RabbitMQ paused, a new PENDING run appeared in the dashboard. Reload automatically reopened its run panel and reconnected the progress stream; queued cancellation persisted after another reload. RabbitMQ was restarted afterward. | Local queued run only; an in-flight provider call and hosted reconnect remain pending. |
+| Partial run-detail failures | The dashboard retains previously loaded trace, source, and claim data when one detail request fails, shows a load error, and offers a retry action. | Frontend build and lint only; failure injection in a browser remains pending. |
 | Rebuilt failure path | A fresh local run failed when search providers were unavailable; its saved failure reason and terminal event used the controlled public message | No real-provider success is claimed. |
 | Served frontend bundle | Nginx returned the rebuilt JavaScript containing the corrected failed-run message | Authenticated visual recheck after the backend session reset remains pending. |
 | Backup restore | `pg_dump` and `pg_restore` into a separate local PostgreSQL database succeeded; restored schema v4, one run, six events, and one outbox row | Local restore, not the managed staging backup service. |
@@ -40,6 +41,8 @@ The browser fixture inserted 21 clearly named runs and two reports into the loca
 The local browser account-switch check confirmed that signing out of Alice and into Bob cleared Alice's history from the dashboard. Docker Desktop had stopped before this check; it was restarted, the existing Compose stack was brought back up, and readiness returned 200 before the browser check.
 
 The dashboard now reopens the newest unfinished run after a reload and fetches its saved detail while the progress stream reconnects. The queued-run browser check exposed copy that claimed a report was generating while the run was still PENDING; queued and in-progress empty states now describe their actual status.
+
+Run-detail requests now report partial failures and leave previously loaded data visible. A retry action refreshes the run status, trace, sources, and claims, so a temporary API failure does not look like an empty research result.
 
 The desktop keyboard review prompted a visible run status and saved failure reason in the detail panel, plus a fieldset legend for the depth choices. These were rechecked in the rebuilt browser bundle.
 

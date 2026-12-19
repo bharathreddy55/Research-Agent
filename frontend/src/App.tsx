@@ -467,6 +467,7 @@ function Dashboard() {
   const [selectedReportVersion, setSelectedReportVersion] = useState<number | null>(null);
   const [reportLoading, setReportLoading] = useState(false);
   const [reportError, setReportError] = useState('');
+  const [detailError, setDetailError] = useState('');
   const selectedReportVersionRef = useRef<number | null>(null);
   const reportRequestIdRef = useRef(0);
   const [traces, setTraces] = useState<StepResponse[]>([]);
@@ -504,6 +505,9 @@ function Dashboard() {
         setRunData(runRes.value);
         if (isTerminalStatus(runRes.value.status)) setIsStreaming(false);
       }
+      setDetailError([runRes, traceRes, sourceRes, claimRes].some(result => result.status === 'rejected')
+        ? 'Some run details could not be loaded. Retry to refresh the status, step traces, sources, and claims.'
+        : '');
       if (reportRequestIdRef.current === reportRequestId) {
         setReport(reportRes.status === 'fulfilled' ? reportRes.value : null);
         setReportVersions(versionsRes.status === 'fulfilled' ? versionsRes.value : []);
@@ -514,11 +518,12 @@ function Dashboard() {
           : versionsRes.status === 'rejected' && reportRes.status === 'fulfilled'
             ? 'Could not load the saved version list.' : '');
       }
-      setTraces(traceRes.status === 'fulfilled' ? traceRes.value : []);
-      setSources(sourceRes.status === 'fulfilled' ? sourceRes.value : []);
-      setClaims(claimRes.status === 'fulfilled' ? claimRes.value : []);
+      if (traceRes.status === 'fulfilled') setTraces(traceRes.value);
+      if (sourceRes.status === 'fulfilled') setSources(sourceRes.value);
+      if (claimRes.status === 'fulfilled') setClaims(claimRes.value);
     } catch (e) {
       console.warn('Error fetching run details:', e);
+      if (activeRunIdRef.current === runId) setDetailError('Run details could not be loaded. Retry to refresh them.');
     }
   }, []);
 
@@ -678,6 +683,7 @@ function Dashboard() {
       setReport(null);
       setReportVersions([]);
       setReportError('');
+      setDetailError('');
       setReportLoading(false);
       selectedReportVersionRef.current = null;
       setSelectedReportVersion(null);
@@ -724,6 +730,7 @@ function Dashboard() {
     setReport(null);
     setReportVersions([]);
     setReportError('');
+    setDetailError('');
     setReportLoading(false);
     selectedReportVersionRef.current = null;
     setSelectedReportVersion(null);
@@ -895,6 +902,15 @@ function Dashboard() {
                 <p role="alert" className="mb-4 rounded-lg border border-accent-red p-3 text-sm text-accent-red">
                   {runData.failureReason || 'Research stopped before a report could be saved.'}
                 </p>
+              )}
+              {detailError && (
+                <div role="alert" className="mb-4 rounded-lg border border-accent-amber p-3 text-sm text-text-main">
+                  <p>{detailError}</p>
+                  <button type="button" className="mt-2 rounded-lg border border-border-color px-3 py-1.5 hover:bg-bg-card-hover"
+                    onClick={() => { if (activeRunId) void fetchRunDetails(activeRunId); }}>
+                    Retry details
+                  </button>
+                </div>
               )}
 
               {/* Step Pipeline Visualization */}

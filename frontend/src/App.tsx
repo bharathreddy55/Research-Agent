@@ -503,6 +503,7 @@ function Dashboard() {
 
       if (runRes.status === 'fulfilled') {
         setRunData(runRes.value);
+        setPastRuns(previous => previous.map(run => run.id === runId ? runRes.value : run));
         if (isTerminalStatus(runRes.value.status)) setIsStreaming(false);
       }
       setDetailError([runRes, traceRes, sourceRes, claimRes].some(result => result.status === 'rejected')
@@ -592,6 +593,7 @@ function Dashboard() {
         const run = await runService.getRun(runId) as RunResponse;
         if (activeRunIdRef.current !== runId) return;
         setRunData(run);
+        setPastRuns(previous => previous.map(item => item.id === runId ? run : item));
         if (isTerminal(run.status) && replayReady) {
           setIsStreaming(false);
           await fetchRunDetails(runId);

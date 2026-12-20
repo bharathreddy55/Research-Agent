@@ -159,7 +159,8 @@ public class SafeWebReader {
         } catch (SecurityException se) {
             log.warn("SSRF security guardrail blocked a URL");
             return new ExtractedPage(targetUrl, "", "", false, "Blocked by SSRF security guardrail");
-        } catch (com.researchagent.execution.RunCancelledException e) {
+        } catch (com.researchagent.execution.RunCancelledException
+                 | com.researchagent.execution.RunLeaseLostException e) {
             throw e;
         } catch (Exception e) {
             log.warn("Failed to fetch a URL (error type: {})", e.getClass().getSimpleName());
@@ -180,6 +181,9 @@ public class SafeWebReader {
                 } catch (UnknownHostException error) {
                     throw error;
                 } catch (SecurityException error) {
+                    throw error;
+                } catch (com.researchagent.execution.RunLeaseLostException
+                         | com.researchagent.execution.RunCancelledException error) {
                     throw error;
                 } catch (Exception error) {
                     throw new UnknownHostException("DNS lookup failed");

@@ -310,6 +310,8 @@ public class ResearchOrchestrator {
 
         } catch (RunCancelledException e) {
             markCancelled(run, listener, budgetState);
+        } catch (com.researchagent.execution.RunLeaseLostException e) {
+            throw e;
         } catch (Exception e) {
             String reason = publicFailureReason(e);
             log.error("Run {} failed error_type={}", runId, e.getClass().getName());

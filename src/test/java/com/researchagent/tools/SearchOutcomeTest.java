@@ -1,12 +1,14 @@
 package com.researchagent.tools;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.researchagent.execution.RunLeaseLostException;
 import org.jsoup.Jsoup;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class SearchOutcomeTest {
     @Test void emptyPublicSearchDoesNotInventWikipediaResult() {
@@ -30,6 +32,13 @@ class SearchOutcomeTest {
         assertThat(result.status()).isEqualTo(SearchOutcome.Status.UNAVAILABLE);
         assertThat(result.results()).isEmpty();
         assertThat(result.attempts().getFirst().diagnostic()).contains("IllegalStateException");
+    }
+
+    @Test void fallbackLeaseLossIsNotReportedAsProviderFailure() {
+        FallbackSearchService service = new FallbackSearchService(url -> { throw new RunLeaseLostException("run-1"); });
+
+        assertThatThrownBy(() -> service.searchOutcome("battery research", 3))
+                .isInstanceOf(RunLeaseLostException.class);
     }
 
     @Test void parsesOnlyActualSearchLinksAndDoesNotInventScores() {

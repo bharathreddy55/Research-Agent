@@ -1,6 +1,7 @@
 package com.researchagent.tools;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
+import com.researchagent.execution.RunLeaseLostException;
 import com.github.tomakehurst.wiremock.client.WireMock;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import org.junit.jupiter.api.AfterAll;
@@ -148,5 +149,20 @@ class SafeWebReaderTest {
         assertThat(lookups.get()).isGreaterThanOrEqualTo(2);
         assertThat(page.isSuccess()).isFalse();
         assertThat(page.getErrorMessage()).isEqualTo("Blocked by SSRF security guardrail");
+    }
+
+    @Test
+    void leaseLossDuringResolutionIsNotReducedToFetchFailure() {
+        AtomicInteger lookups = new AtomicInteger();
+        reader.setDnsResolver(host -> {
+            if (lookups.incrementAndGet() == 1) {
+                return new InetAddress[]{InetAddress.getByName("93.184.216.34")};
+            }
+            throw new RunLeaseLostException("run-1");
+        });
+
+        assertThatThrownBy(() -> reader.readUrl("https://example.org/source"))
+                .isInstanceOf(RunLeaseLostException.class);
+        assertThat(lookups.get()).isGreaterThanOrEqualTo(2);
     }
 }

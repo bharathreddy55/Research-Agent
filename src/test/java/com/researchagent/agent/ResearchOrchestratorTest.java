@@ -1,6 +1,7 @@
 package com.researchagent.agent;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.researchagent.execution.RunLeaseLostException;
 import com.researchagent.llm.LlmService;
 import com.researchagent.model.AgentType;
 import com.researchagent.model.ResearchDepth;
@@ -23,10 +24,21 @@ import java.nio.file.Path;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ResearchOrchestratorTest {
 
     @TempDir Path directory;
+
+    @Test
+    void leaseLossIsNotConvertedIntoAResearchFailure() {
+        ResearchOrchestrator orchestrator = new ResearchOrchestrator(
+                null, null, null, null, null, null, null, new CostTracker(), directory.toString());
+
+        assertThatThrownBy(() -> orchestrator.executeRun("stale-run", "Question", ResearchDepth.QUICK, 1500,
+                (id, status, agent, message, in, out, cost) -> { throw new RunLeaseLostException(id); }))
+                .isInstanceOf(RunLeaseLostException.class);
+    }
 
     @Test
     void revisionPassReturnsOriginalDraftAndFinalReport() {

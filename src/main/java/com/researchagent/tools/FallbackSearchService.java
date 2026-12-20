@@ -83,7 +83,8 @@ public class FallbackSearchService implements SearchService {
                     }
                 }
             }
-        } catch (com.researchagent.execution.RunCancelledException e) {
+        } catch (com.researchagent.execution.RunCancelledException
+                 | com.researchagent.execution.RunLeaseLostException e) {
             throw e;
         } catch (Exception e) {
             log.warn("Secondary search unavailable: {}", e.getClass().getSimpleName());

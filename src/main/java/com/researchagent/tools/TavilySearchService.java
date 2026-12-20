@@ -110,7 +110,8 @@ public class TavilySearchService implements SearchService {
             log.info("Tavily search returned {} results", results.size());
             return SearchOutcome.provider("Tavily", results, SearchOutcome.Status.EMPTY,
                     results.isEmpty() ? "No search results" : "");
-        } catch (com.researchagent.execution.RunCancelledException e) {
+        } catch (com.researchagent.execution.RunCancelledException
+                 | com.researchagent.execution.RunLeaseLostException e) {
             throw e;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

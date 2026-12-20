@@ -2,6 +2,12 @@ package com.researchagent.tools;
 
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
+import org.apache.hc.client5.http.classic.methods.HttpGet;
+import org.apache.hc.client5.http.config.RequestConfig;
+import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
+import org.apache.hc.client5.http.impl.classic.HttpClients;
+import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
+import org.apache.hc.core5.util.Timeout;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -9,11 +15,10 @@ import org.springframework.stereotype.Component;
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.net.HttpURLConnection;
 import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.URI;
-import java.net.URL;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 
 @Component
@@ -65,87 +70,88 @@ public class SafeWebReader {
             String currentUrl = targetUrl;
             int redirectCount = 0;
 
-            while (redirectCount <= MAX_REDIRECTS) {
-                com.researchagent.execution.RunControl.checkActive();
-                URI uri = new URI(currentUrl);
-                validateUri(uri);
+            try (CloseableHttpClient client = newPinnedClient()) {
+                while (redirectCount <= MAX_REDIRECTS) {
+                    com.researchagent.execution.RunControl.checkActive();
+                    URI uri = new URI(currentUrl);
+                    validateUri(uri);
 
-                URL url = uri.toURL();
-                HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-                conn.setInstanceFollowRedirects(false); // manual redirect handling (A2)
-                conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
-                conn.setReadTimeout(READ_TIMEOUT_MS);
-                conn.setRequestProperty("User-Agent", "ResearchAgent/1.0 (+https://github.com/bharathreddy55/Research-Agent)");
-                conn.setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
+                    HttpGet request = new HttpGet(uri);
+                    request.setHeader("User-Agent", "ResearchAgent/1.0 (+https://github.com/bharathreddy55/Research-Agent)");
+                    request.setHeader("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
+                    try (var response = client.execute(request)) {
+                        int statusCode = response.getCode();
 
-                int statusCode = conn.getResponseCode();
-
-                if (statusCode >= 300 && statusCode < 400) {
-                    redirectCount++;
-                    if (redirectCount > MAX_REDIRECTS) {
-                        throw new SecurityException("Exceeded maximum redirects (" + MAX_REDIRECTS + ")");
-                    }
-                    String location = conn.getHeaderField("Location");
-                    if (location == null || location.isBlank()) {
-                        throw new SecurityException("Redirect response missing Location header");
-                    }
-                    URI redirectUri = uri.resolve(location);
-                    log.info("SafeWebReader following redirect [hop {}]", redirectCount);
-                    // Validate redirect destination immediately before following
-                    validateUri(redirectUri);
-                    currentUrl = redirectUri.toString();
-                    conn.disconnect();
-                    continue;
-                }
-
-                if (statusCode != 200) {
-                    return new ExtractedPage(targetUrl, "", "", false, "HTTP " + statusCode + " error");
-                }
-
-                // Verify content type is HTML or text
-                String contentType = conn.getContentType();
-                if (contentType != null && !contentType.contains("text/html") && !contentType.contains("text/plain") && !contentType.contains("application/xhtml")) {
-                    return new ExtractedPage(targetUrl, "", "", false, "Unsupported content type");
-                }
-
-                try (InputStream in = conn.getInputStream();
-                     BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
-                    char[] buffer = new char[8192];
-                    StringBuilder sb = new StringBuilder();
-                    int charsRead;
-                    long lastCancellationCheck = System.nanoTime();
-                    while ((charsRead = reader.read(buffer)) != -1) {
-                        // Bound polling during an active read without a DB query for every 8 KB.
-                        if (System.nanoTime() - lastCancellationCheck >= 100_000_000L) {
-                            com.researchagent.execution.RunControl.checkActive();
-                            lastCancellationCheck = System.nanoTime();
+                        if (statusCode >= 300 && statusCode < 400) {
+                            redirectCount++;
+                            if (redirectCount > MAX_REDIRECTS) {
+                                throw new SecurityException("Exceeded maximum redirects (" + MAX_REDIRECTS + ")");
+                            }
+                            var locationHeader = response.getFirstHeader("Location");
+                            String location = locationHeader == null ? null : locationHeader.getValue();
+                            if (location == null || location.isBlank()) {
+                                throw new SecurityException("Redirect response missing Location header");
+                            }
+                            URI redirectUri = uri.resolve(location);
+                            log.info("SafeWebReader following redirect [hop {}]", redirectCount);
+                            // Validate redirect destination immediately before following
+                            validateUri(redirectUri);
+                            currentUrl = redirectUri.toString();
+                            continue;
                         }
-                        sb.append(buffer, 0, charsRead);
-                        if (sb.length() > MAX_CONTENT_LENGTH) {
-                            break;
+
+                        if (statusCode != 200) {
+                            return new ExtractedPage(targetUrl, "", "", false, "HTTP " + statusCode + " error");
+                        }
+
+                        // Verify content type is HTML or text
+                        var contentTypeHeader = response.getFirstHeader("Content-Type");
+                        String contentType = contentTypeHeader == null ? null : contentTypeHeader.getValue();
+                        if (contentType != null && !contentType.contains("text/html") && !contentType.contains("text/plain") && !contentType.contains("application/xhtml")) {
+                            return new ExtractedPage(targetUrl, "", "", false, "Unsupported content type");
+                        }
+
+                        if (response.getEntity() == null) {
+                            return new ExtractedPage(targetUrl, "", "", false, "No response content");
+                        }
+                        try (InputStream in = response.getEntity().getContent();
+                             BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+                            char[] buffer = new char[8192];
+                            StringBuilder sb = new StringBuilder();
+                            int charsRead;
+                            long lastCancellationCheck = System.nanoTime();
+                            while ((charsRead = reader.read(buffer)) != -1) {
+                                // Bound polling during an active read without a DB query for every 8 KB.
+                                if (System.nanoTime() - lastCancellationCheck >= 100_000_000L) {
+                                    com.researchagent.execution.RunControl.checkActive();
+                                    lastCancellationCheck = System.nanoTime();
+                                }
+                                sb.append(buffer, 0, charsRead);
+                                if (sb.length() > MAX_CONTENT_LENGTH) {
+                                    break;
+                                }
+                            }
+
+                            String rawHtml = sb.toString();
+                            Document doc = Jsoup.parse(rawHtml, currentUrl);
+                            String pageTitle = doc.title();
+                            if (pageTitle == null || pageTitle.isBlank()) {
+                                pageTitle = uri.getHost();
+                            }
+
+                            // Remove non-content elements to avoid bloat and prompt injection vectors
+                            doc.select("script, style, nav, footer, header, aside, iframe, noscript, svg, form").remove();
+
+                            String text = doc.body() != null ? doc.body().text() : doc.text();
+                            // Clean up multiple spaces and linebreaks
+                            text = text.replaceAll("\\s+", " ").trim();
+                            if (text.length() > MAX_EXTRACTED_CHARS) {
+                                text = text.substring(0, MAX_EXTRACTED_CHARS) + "... [content truncated]";
+                            }
+
+                            return new ExtractedPage(currentUrl, pageTitle, text, true, null);
                         }
                     }
-
-                    String rawHtml = sb.toString();
-                    Document doc = Jsoup.parse(rawHtml, currentUrl);
-                    String pageTitle = doc.title();
-                    if (pageTitle == null || pageTitle.isBlank()) {
-                        pageTitle = uri.getHost();
-                    }
-
-                    // Remove non-content elements to avoid bloat and prompt injection vectors
-                    doc.select("script, style, nav, footer, header, aside, iframe, noscript, svg, form").remove();
-
-                    String text = doc.body() != null ? doc.body().text() : doc.text();
-                    // Clean up multiple spaces and linebreaks
-                    text = text.replaceAll("\\s+", " ").trim();
-                    if (text.length() > MAX_EXTRACTED_CHARS) {
-                        text = text.substring(0, MAX_EXTRACTED_CHARS) + "... [content truncated]";
-                    }
-
-                    return new ExtractedPage(currentUrl, pageTitle, text, true, null);
-                } finally {
-                    conn.disconnect();
                 }
             }
 
@@ -161,6 +167,37 @@ public class SafeWebReader {
         }
     }
 
+    /** The transport validates the exact DNS answer it uses to connect, including each redirect. */
+    private CloseableHttpClient newPinnedClient() {
+        org.apache.hc.client5.http.DnsResolver checkedResolver = new org.apache.hc.client5.http.DnsResolver() {
+            @Override
+            public InetAddress[] resolve(String host) throws UnknownHostException {
+                try {
+                    InetAddress[] addresses = dnsResolver.resolve(host);
+                    if (addresses == null || addresses.length == 0) throw new SecurityException("No DNS addresses");
+                    for (InetAddress address : addresses) validateIpAddress(address);
+                    return addresses;
+                } catch (UnknownHostException error) {
+                    throw error;
+                } catch (SecurityException error) {
+                    throw error;
+                } catch (Exception error) {
+                    throw new UnknownHostException("DNS lookup failed");
+                }
+            }
+
+            @Override
+            public String resolveCanonicalHostname(String host) { return host; }
+        };
+        var connections = PoolingHttpClientConnectionManagerBuilder.create()
+                .setDnsResolver(checkedResolver).build();
+        var timeouts = RequestConfig.custom()
+                .setConnectTimeout(Timeout.ofMilliseconds(CONNECT_TIMEOUT_MS))
+                .setResponseTimeout(Timeout.ofMilliseconds(READ_TIMEOUT_MS)).build();
+        return HttpClients.custom().setConnectionManager(connections).setDefaultRequestConfig(timeouts)
+                .disableRedirectHandling().disableAutomaticRetries().disableCookieManagement().build();
+    }
+
     /**
      * Validates that the URI scheme is HTTP or HTTPS and resolves DNS to verify IP is not in private/reserved ranges.
      */
@@ -173,6 +210,9 @@ public class SafeWebReader {
         String host = uri.getHost();
         if (host == null || host.isBlank()) {
             throw new SecurityException("Missing host in URL: " + uri);
+        }
+        if (uri.getRawUserInfo() != null) {
+            throw new SecurityException("URL user information is forbidden");
         }
 
         InetAddress[] addresses = dnsResolver.resolve(host);

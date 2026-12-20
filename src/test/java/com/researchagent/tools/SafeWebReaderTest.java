@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 
 import java.net.InetAddress;
 import java.net.URI;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -95,6 +96,13 @@ class SafeWebReaderTest {
     }
 
     @Test
+    void shouldBlockUrlCredentials() {
+        assertThatThrownBy(() -> reader.validateUri(new URI("https://user:secret@example.com/page")))
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("user information");
+    }
+
+    @Test
     @DisplayName("Should block redirect bypass attempt (A2) pointing to AWS metadata IP 169.254.169.254")
     void shouldBlockRedirectBypassToCloudMetadata() {
         wireMockServer.stubFor(get(urlEqualTo("/safe-public-page"))
@@ -126,5 +134,19 @@ class SafeWebReaderTest {
 
         assertThat(page.isSuccess()).isFalse();
         assertThat(page.getErrorMessage()).isEqualTo("Fetch failed");
+    }
+
+    @Test
+    void rejectsDnsAnswerChangedToLoopbackAtConnectionTime() {
+        AtomicInteger lookups = new AtomicInteger();
+        reader.setDnsResolver(host -> lookups.incrementAndGet() == 1
+                ? new InetAddress[]{InetAddress.getByName("93.184.216.34")}
+                : new InetAddress[]{InetAddress.getByName("127.0.0.1")});
+
+        SafeWebReader.ExtractedPage page = reader.readUrl("http://rebinding.example:" + wireMockServer.port() + "/safe-public-page");
+
+        assertThat(lookups.get()).isGreaterThanOrEqualTo(2);
+        assertThat(page.isSuccess()).isFalse();
+        assertThat(page.getErrorMessage()).isEqualTo("Blocked by SSRF security guardrail");
     }
 }

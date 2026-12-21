@@ -20,6 +20,7 @@
 | Older run status refresh | Detail fetches and progress reconciliation update the matching loaded history row, including rows beyond the first page. | Frontend build and lint only; a long-running older run remains to be exercised in a browser. |
 | Web reader DNS rebinding | The connection transport validates every address it may connect to, rather than trusting a separate earlier DNS lookup. A regression test changes a hostname from a public address to loopback between validation and connection and confirms the request is blocked. Embedded URL credentials are also rejected. The full Java suite passed: 170 tests, 0 failures, 0 errors. | Local regression suite only; hosted egress rules and a controlled rebinding test remain pending. |
 | Lost worker lease propagation | Web reading, both search providers, and the orchestrator now propagate lease-loss exceptions to the worker. Targeted tests cover the connection-time DNS resolver, fallback search, and orchestration boundary. The full Java suite passed: 173 tests, 0 failures, 0 errors. | Local regression tests; a live provider call overlapping lease expiry remains pending. |
+| Local report file failure | Completion progress no longer announces a disk path. The run records a local path only after a successful write; when a file cannot be saved, the CLI prints the complete Markdown report. Regression tests cover successful and failed writes plus the CLI fallback. The full Java suite passed: 175 tests, 0 failures, 0 errors. | Local tests only; hosted filesystem behavior remains pending. |
 | Rebuilt failure path | A fresh local run failed when search providers were unavailable; its saved failure reason and terminal event used the controlled public message | No real-provider success is claimed. |
 | Served frontend bundle | Nginx returned the rebuilt JavaScript containing the corrected failed-run message | Authenticated visual recheck after the backend session reset remains pending. |
 | Backup restore | `pg_dump` and `pg_restore` into a separate local PostgreSQL database succeeded; restored schema v4, one run, six events, and one outbox row | Local restore, not the managed staging backup service. |
@@ -52,6 +53,8 @@ When an active run is older than the first history page, its status is still ref
 The web reader now uses a checked DNS resolver inside its HTTP connection manager. Automatic redirects and retries remain disabled; each redirect passes URL and connection-time address validation. This closes the gap where the previous HTTP client could resolve a different address after the preliminary SSRF check.
 
 Lease-loss signals now pass through provider and orchestration error handlers without becoming ordinary fetch failures or a new failed research result. The worker can discard stale work under its existing lease handling path.
+
+Local Markdown saving is now reported separately from research completion. A failed local write does not fabricate a saved path, and the CLI prints the full report so the user can still retain it.
 
 The desktop keyboard review prompted a visible run status and saved failure reason in the detail panel, plus a fieldset legend for the depth choices. These were rechecked in the rebuilt browser bundle.
 

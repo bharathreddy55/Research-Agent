@@ -114,9 +114,15 @@ public class ResearchAgentCliRunner implements CommandLineRunner, Callable<Integ
                 System.out.println("  • " + bullet);
             }
 
-            System.out.println("\nFull Report Markdown preview (first 500 chars):");
             String md = run.getReport().getMarkdownContent();
-            System.out.println(md.length() > 500 ? md.substring(0, 500) + "...\n[See ./reports/ for full file]" : md);
+            if (run.getLocalReportPath() != null) {
+                System.out.println("\nFull report saved to: " + run.getLocalReportPath());
+                System.out.println("\nFull Report Markdown preview (first 500 chars):");
+                System.out.println(md.length() > 500 ? md.substring(0, 500) + "..." : md);
+            } else {
+                System.out.println("\nLocal report file could not be saved. Full Report Markdown:");
+                System.out.println(md);
+            }
             return 0;
         } else {
             System.out.println(" ❌ RUN TERMINATED WITH STATUS: " + run.getStatus());

@@ -17,6 +17,7 @@ public class Run {
     private Instant startedAt = Instant.now();
     private Instant finishedAt;
     private ResearchReport report;
+    private String localReportPath;
     private List<ResearchReport> reportRevisions = new ArrayList<>();
     private List<StepTrace> steps = new ArrayList<>();
     private List<Source> sources = new ArrayList<>();
@@ -119,6 +120,8 @@ public class Run {
 
     public ResearchReport getReport() { return report; }
     public void setReport(ResearchReport report) { this.report = report; }
+    public String getLocalReportPath() { return localReportPath; }
+    public void setLocalReportPath(String localReportPath) { this.localReportPath = localReportPath; }
     public List<ResearchReport> getReportRevisions() { return reportRevisions; }
     public void setReportRevisions(List<ResearchReport> reportRevisions) {
         this.reportRevisions = reportRevisions != null ? reportRevisions : new ArrayList<>();

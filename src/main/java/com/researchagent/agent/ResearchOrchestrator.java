@@ -26,6 +26,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -239,7 +240,8 @@ public class ResearchOrchestrator {
                     verifiedClaims.size(), unverifiedClaims.size(), contradictoryClaims.size(), sources.size());
             String reportTitle = "Research Brief: " + query;
 
-            Path savedMarkdownPath = saveReportToDisk(runId, finalMarkdown);
+            Optional<Path> savedMarkdownPath = saveReportToDisk(runId, finalMarkdown);
+            run.setLocalReportPath(savedMarkdownPath.map(Path::toString).orElse(null));
 
             ResearchReport finalReport = ResearchReport.builder()
                     .id(UUID.randomUUID().toString())
@@ -305,8 +307,7 @@ public class ResearchOrchestrator {
             run.setTokensOut(budgetState.getTotalTokensOut());
 
             emitEvent(listener, runId, RunStatus.COMPLETED, AgentType.SYSTEM,
-                    String.format("Research completed successfully! Total cost: %d paise (~₹%.2f). Report saved to: %s",
-                            run.getCostPaise(), (double) run.getCostPaise() / 100.0, savedMarkdownPath.toString()), budgetState);
+                    "Research completed successfully. Report is ready.", budgetState);
 
         } catch (RunCancelledException e) {
             markCancelled(run, listener, budgetState);
@@ -381,7 +382,7 @@ public class ResearchOrchestrator {
         return (double) verifiedCount / (double) totalClaims;
     }
 
-    private Path saveReportToDisk(String runId, String markdown) {
+    private Optional<Path> saveReportToDisk(String runId, String markdown) {
         RunControl.checkActive();
         try {
             Path outputDir = Paths.get(reportsOutputDir);
@@ -390,10 +391,10 @@ public class ResearchOrchestrator {
             }
             Path filePath = outputDir.resolve("report-" + runId + ".md");
             Files.writeString(filePath, markdown);
-            return filePath;
+            return Optional.of(filePath);
         } catch (IOException e) {
             log.warn("Failed to write report markdown to disk (error type: {})", e.getClass().getSimpleName());
-            return Paths.get(reportsOutputDir, "report-" + runId + ".md");
+            return Optional.empty();
         }
     }
 }

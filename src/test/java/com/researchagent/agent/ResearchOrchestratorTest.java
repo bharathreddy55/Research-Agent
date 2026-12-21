@@ -21,6 +21,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
+import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -38,6 +40,37 @@ class ResearchOrchestratorTest {
         assertThatThrownBy(() -> orchestrator.executeRun("stale-run", "Question", ResearchDepth.QUICK, 1500,
                 (id, status, agent, message, in, out, cost) -> { throw new RunLeaseLostException(id); }))
                 .isInstanceOf(RunLeaseLostException.class);
+    }
+
+    @Test
+    void unavailableLocalFileDoesNotInventASavedPath() throws Exception {
+        Path occupiedPath = directory.resolve("not-a-directory");
+        Files.writeString(occupiedPath, "occupied");
+        CostTracker tracker = new CostTracker();
+        LlmService llm = new LlmService("mock", "", "gemini-1.5-flash", "", "", 0.2, tracker);
+        ObjectMapper mapper = new ObjectMapper();
+        SearchService search = (query, count) -> List.of(SearchResult.builder()
+                .url("https://example.org/source").domain("example.org").title("Source").build());
+        SafeWebReader web = new SafeWebReader() {
+            @Override public ExtractedPage readUrl(String url) {
+                return new ExtractedPage(url, "Source", "Saved source text", true, null);
+            }
+        };
+        ResearchOrchestrator orchestrator = new ResearchOrchestrator(
+                new PlannerAgent(llm, mapper), new SearcherAgent(search), new ReaderAgent(web, llm, mapper),
+                new VerifierAgent(llm, mapper), new WriterAgent(llm),
+                new ReflectionCriticAgent(llm, mapper, 1), new CitationValidator(), tracker, occupiedPath.toString());
+        List<String> completionMessages = new ArrayList<>();
+
+        Run run = orchestrator.executeRun("file-failure", "Question", ResearchDepth.QUICK, 1500,
+                (id, status, agent, message, in, out, cost) -> {
+                    if (status == RunStatus.COMPLETED) completionMessages.add(message);
+                });
+
+        assertThat(run.getStatus()).isEqualTo(RunStatus.COMPLETED);
+        assertThat(run.getReport()).isNotNull();
+        assertThat(run.getLocalReportPath()).isNull();
+        assertThat(completionMessages).singleElement().asString().doesNotContain(occupiedPath.toString(), "saved to");
     }
 
     @Test
@@ -76,6 +109,8 @@ class ResearchOrchestratorTest {
         assertThat(run.getReportRevisions()).extracting(r -> r.getVersion()).containsExactly(1, 2);
         assertThat(run.getReportRevisions().get(0).getEvidenceManifestJson()).isNotNull();
         assertThat(run.getReportRevisions().get(1)).isSameAs(run.getReport());
+        assertThat(run.getLocalReportPath()).isEqualTo(directory.resolve("report-revision-test.md").toString());
+        assertThat(directory.resolve("report-revision-test.md")).exists();
     }
 
     @Test

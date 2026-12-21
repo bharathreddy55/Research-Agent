@@ -5,7 +5,7 @@ The project has passed local checks with disposable accounts and services. A hos
 ## 1. Provide the pilot environment
 
 - [ ] Pick an HTTPS staging domain, an operator, and a person to contact when the service fails.
-- [ ] Arrange a private PostgreSQL database, RabbitMQ, and Redis. Supabase can supply PostgreSQL; it does not replace the other services or the Java backend.
+- [ ] For the recommended first pilot, create one Ubuntu server that runs PostgreSQL, RabbitMQ, and Redis privately in Docker alongside the app. The [single-host staging example](staging.singlehost.env.example) lists the required values. Managed services can be added later; Supabase can supply PostgreSQL but does not replace the other services or the Java backend.
 - [ ] Provide real AI and search provider credentials through the hosting secret store. The local stack uses a mock AI provider and does not have working live search credentials.
 - [ ] Provide two disposable invited accounts. Decide how accounts are created, reset, and revoked.
 - [ ] Choose where backups go, how long they are retained, where alerts are sent, and how long research data is kept.

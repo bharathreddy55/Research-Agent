@@ -1,8 +1,24 @@
 # Operations runbook (draft for a private pilot)
 
-This runbook assumes one Java backend instance behind an HTTPS reverse proxy, plus a managed PostgreSQL database, RabbitMQ, and Redis. The frontend and backend must share a site for the current SameSite cookie policy. The deployment owner must fill in the actual hostnames, credentials, backup location, alert destination, and on-call contact before hosting users.
+This runbook supports two staging layouts: a single host running all services in Compose, or one host connected to managed PostgreSQL, RabbitMQ, and Redis. Both use one Java backend instance behind HTTPS. The frontend and backend must share a site for the current SameSite cookie policy. The deployment owner must fill in the actual hostnames, credentials, backup location, alert destination, and on-call contact before hosting users.
 
-## HTTPS staging on one host
+## Recommended single-host private pilot
+
+For the first hosted acceptance pass, use one Ubuntu Droplet with Docker Engine and the Compose plugin. Start with around 4 vCPUs and 8 GiB RAM to leave room for the Java/Node image builds and running services; measure actual usage before resizing. Choose a region close to pilot users. Add an SSH key, monitoring, and a cloud firewall that permits TCP 80/443 from the internet and TCP 22 only from the operator's address. Keep database, RabbitMQ, Redis, and application ports off the public firewall. Docker-published ports may bypass host firewall rules, so use the cloud firewall as the outer boundary.
+
+Point two DNS A records, such as `app.example.com` and `api.example.com`, to the Droplet. Do not create an AAAA record unless IPv6 reaches the same host. Install Docker Engine and Compose following the official Ubuntu instructions, then clone this repository onto the host. Copy [the single-host example](staging.singlehost.env.example) to ignored `staging.env`, fill every placeholder and secret, and restrict that file to the operator. Do not send credentials in chat or commit them. For the initial infrastructure smoke, keep `LLM_PROVIDER=mock`; step 2 replaces it with a real provider.
+
+Use the base Compose file, which runs PostgreSQL, RabbitMQ, Redis, backend, and frontend with persistent service volumes, plus the [HTTPS overlay](docker-compose.staging.https.yml):
+
+```sh
+docker compose --env-file staging.env -f docker-compose.yml -f docker-compose.staging.https.yml config --quiet
+docker compose --env-file staging.env -f docker-compose.yml -f docker-compose.staging.https.yml up -d --build
+docker compose --env-file staging.env -f docker-compose.yml -f docker-compose.staging.https.yml ps
+```
+
+Check the frontend and API over HTTPS as described below. The base file binds the database, broker, Redis, and app ports to `127.0.0.1` on the host; Caddy alone publishes 80/443. PostgreSQL and RabbitMQ have named volumes; Redis is transient, with durable run state in PostgreSQL. Volumes survive a container restart but do not replace backups. A single-host outage affects all services; test database backup and restore before relying on this pilot for retained data.
+
+## Staging with external private services
 
 The repository provides [a Caddy overlay](docker-compose.staging.https.yml) for the [staging Compose file](docker-compose.staging.yml). It serves the frontend and API on two hostnames under the same site. Only ports 80 and 443 are public; Compose binds frontend port 3000 and backend port 8085 to host loopback. PostgreSQL, RabbitMQ, and Redis are external private services. The Caddy volume retains TLS certificates across container restarts.
 

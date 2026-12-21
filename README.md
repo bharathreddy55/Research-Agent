@@ -132,6 +132,8 @@ For a database created by an older Hibernate version, first take a backup and te
 
 For a temporary staging host, copy [`staging.env.example`](staging.env.example) to ignored `staging.env`, replace every placeholder, and run `docker compose --env-file staging.env -f docker-compose.staging.yml -f docker-compose.staging.https.yml config --quiet` before `docker compose --env-file staging.env -f docker-compose.staging.yml -f docker-compose.staging.https.yml up -d --build`. A secret store or restricted file should provide the real values. This starts Caddy, which requests TLS certificates when the DNS names and ports 80/443 are ready; it does not create PostgreSQL, RabbitMQ, Redis, DNS, or a hosting server. See [the staging runbook](OPERATIONS_RUNBOOK.md) for checks and the existing-proxy alternative.
 
+For the first single-host private pilot, use [`staging.singlehost.env.example`](staging.singlehost.env.example) and combine [`docker-compose.yml`](docker-compose.yml) with the same HTTPS overlay. This starts PostgreSQL, RabbitMQ, and Redis privately on the host as well as the backend and frontend. The [runbook](OPERATIONS_RUNBOOK.md) gives the exact command and required host setup; this arrangement still needs a real server, DNS, and tested backups.
+
 ### 2. Local CLI Execution (Without Docker)
 ```bash
 # Set Gemini API Key

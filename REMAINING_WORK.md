@@ -1,6 +1,6 @@
 # Remaining work to reach a private pilot
 
-Status checked against the repository on 21 December 2026. The local Docker stack, ownership checks, durable job queue, progress replay, report history, PDF generation, and basic browser flows have been exercised. The latest recorded full Java suite passed 175 tests; frontend build and lint passed. These are local results. No hosted staging site or reviewed real-provider research run has been accepted. The working assumption is an invite-only pilot with one backend instance, as described in [the operations record](SPRINT5_OPERATIONS.md).
+Status checked against the repository on 21 December 2026. The local Docker stack, ownership checks, durable job queue, progress replay, report history, PDF generation, and basic browser flows have been exercised. The latest recorded full Java suite passed 175 tests; frontend build and lint passed. These are local results. The staging HTTPS Compose overlay and Caddy configuration validate locally, but no hosted staging site or reviewed real-provider research run has been accepted. The working assumption is an invite-only pilot with one backend instance, as described in [the operations record](SPRINT5_OPERATIONS.md).
 
 ## 1. Inputs the project owner or operator must supply
 

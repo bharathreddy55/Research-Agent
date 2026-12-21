@@ -14,7 +14,7 @@ Keep credentials out of Git, chat, and frontend configuration. Give the develope
 
 ## 2. Connect and deploy the app
 
-- [ ] Deploy the frontend and one backend behind HTTPS. Connect the backend privately to PostgreSQL, RabbitMQ, and Redis. Use [the staging Compose file](docker-compose.staging.yml) and [operations runbook](OPERATIONS_RUNBOOK.md) as starting points.
+- [ ] Deploy the frontend and one backend behind HTTPS. Connect the backend privately to PostgreSQL, RabbitMQ, and Redis. Use [the staging Compose file](docker-compose.staging.yml), [HTTPS overlay](docker-compose.staging.https.yml) if the host has no proxy, and [operations runbook](OPERATIONS_RUNBOOK.md) as starting points.
 - [ ] Set `VITE_API_ORIGIN` when building the frontend, and set the backend's `AUTH_ALLOWED_ORIGINS` to the exact frontend origin. Set `AUTH_COOKIE_SECURE=true` and route both origins on the same site so sign-in cookies work.
 - [ ] Restore a database backup into a separate database before deploying. Check migrations, health, alert delivery, and the rollback image. Record the deployed commit and image digest.
 

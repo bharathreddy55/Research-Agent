@@ -2,6 +2,26 @@
 
 This runbook assumes one Java backend instance behind an HTTPS reverse proxy, plus a managed PostgreSQL database, RabbitMQ, and Redis. The frontend and backend must share a site for the current SameSite cookie policy. The deployment owner must fill in the actual hostnames, credentials, backup location, alert destination, and on-call contact before hosting users.
 
+## HTTPS staging on one host
+
+The repository provides [a Caddy overlay](docker-compose.staging.https.yml) for the [staging Compose file](docker-compose.staging.yml). It serves the frontend and API on two hostnames under the same site. Only ports 80 and 443 are public; Compose binds frontend port 3000 and backend port 8085 to host loopback. PostgreSQL, RabbitMQ, and Redis are external private services. The Caddy volume retains TLS certificates across container restarts.
+
+1. Point both staging DNS names to the host. Allow inbound TCP 80 and 443 and outbound access for certificate issuance and the private services. Install Docker with Compose. Do not point a production domain at this pilot before the owner approves it.
+2. Copy `staging.env.example` to ignored `staging.env` on the host. Set `STAGING_APP_DOMAIN` and `STAGING_API_DOMAIN` to bare DNS names. Set `AUTH_ALLOWED_ORIGINS=https://<app-domain>` and `VITE_API_ORIGIN=https://<api-domain>` exactly; both names must be on the same site. Supply private service endpoints, account hashes, and provider configuration through the host's secret store or a restricted `staging.env`. Never commit or print its contents.
+3. Validate and deploy from the repository root:
+
+   ```sh
+   docker compose --env-file staging.env -f docker-compose.staging.yml -f docker-compose.staging.https.yml config --quiet
+   docker compose --env-file staging.env -f docker-compose.staging.yml -f docker-compose.staging.https.yml up -d --build
+   docker compose --env-file staging.env -f docker-compose.staging.yml -f docker-compose.staging.https.yml ps
+   ```
+
+4. Verify the frontend at `https://<app-domain>`, the API at `https://<api-domain>/api/auth/csrf`, and a 404 at `https://<api-domain>/actuator/health/readiness`. From the host, check `http://127.0.0.1:8085/actuator/health/readiness` for 200. Sign in and verify a browser request to the API carries the session cookie. Record the observed certificate, deployed commit, and service health in [the acceptance record](SPRINT6_ACCEPTANCE.md).
+
+The example selects `LLM_PROVIDER=mock` only for this infrastructure smoke. Its research output is synthetic and labelled. Do not use a research run from this configuration as real-provider acceptance. In step 2, set a real provider and search credential, rebuild/restart, and test a new run.
+
+Caddy obtains and renews public certificates when DNS resolves to the host and ports 80/443 are reachable. If the host already has an HTTPS proxy, use the base Compose file and route these same hostnames to loopback ports 3000 and 8085 instead of running the overlay. Keep `/actuator/*` off the public API route.
+
 ## Accounts and sessions
 
 Provision invited users as lowercase usernames with BCrypt hashes in `AUTH_USERS_JSON`. Use `scripts/hash-password.ps1`; never commit the JSON or plaintext password. To revoke or rotate an account, change the secret and restart the single backend. A restart invalidates all in-memory sessions. Password recovery is an operator-assisted reset. Multiple backend replicas require shared sessions or sticky routing plus a tested stream/reconnect policy before use. Public registration is not implemented.

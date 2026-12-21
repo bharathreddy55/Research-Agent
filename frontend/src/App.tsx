@@ -453,6 +453,7 @@ function Dashboard() {
   const [streamLogs, setStreamLogs] = useState<StreamEvent[]>([]);
   const [currentAgent, setCurrentAgent] = useState<string>('PLANNER');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isRefreshingUsage, setIsRefreshingUsage] = useState(false);
   const [actionError, setActionError] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
   const [streamConnection, setStreamConnection] = useState<StreamConnection>('CONNECTING');
@@ -719,6 +720,17 @@ function Dashboard() {
     }
   };
 
+  const refreshCancelledUsage = async () => {
+    const runId = activeRunIdRef.current;
+    if (!runId || isRefreshingUsage) return;
+    setIsRefreshingUsage(true);
+    try {
+      await fetchRunDetails(runId);
+    } finally {
+      setIsRefreshingUsage(false);
+    }
+  };
+
   const selectPastRun = (runId: string) => {
     setActionError('');
     activeRunIdRef.current = runId;
@@ -895,10 +907,14 @@ function Dashboard() {
               </div>
 
               {runData?.status === 'CANCELLED' && (
-                <p role="status" className="text-sm text-text-muted mb-4">
-                  Cancellation requested. A call already in progress may finish and incur a charge.
-                  Final usage may update after that call returns.
-                </p>
+                <div className="mb-4 text-sm text-text-muted">
+                  <p role="status">Cancellation requested. A call already in progress may finish and incur a charge. Final usage may update after that call returns.</p>
+                  <p className="mt-2">Recorded usage: {runData.tokensIn} tokens in, {runData.tokensOut} tokens out, ₹{(runData.costPaise / 100).toFixed(2)}.</p>
+                  <button type="button" className="mt-2 rounded-lg border border-border-color px-3 py-1.5 hover:bg-bg-card-hover disabled:opacity-60"
+                    onClick={() => void refreshCancelledUsage()} disabled={isRefreshingUsage}>
+                    {isRefreshingUsage ? 'Refreshing usage…' : 'Refresh final usage'}
+                  </button>
+                </div>
               )}
               {runData?.status === 'FAILED' && (
                 <p role="alert" className="mb-4 rounded-lg border border-accent-red p-3 text-sm text-accent-red">

@@ -16,6 +16,7 @@
 | Local API smoke | Readiness 200; other Actuator endpoint and anonymous history 401; Alice created/read a run; Bob's run, report, trace, sources, claims, PDF, and history denied; logout revoked access | Checked via HTTP API, not a browser. |
 | Saved progress replay | A controlled provider-failed run retained six ordered events; reconnecting with a cursor omitted the previously delivered event | Local test of terminal replay only; live disconnect during a running job is pending. |
 | Queued-run browser reload | With RabbitMQ paused, a new PENDING run appeared in the dashboard. Reload automatically reopened its run panel and reconnected the progress stream; queued cancellation persisted after another reload. RabbitMQ was restarted afterward. | Local queued run only; an in-flight provider call and hosted reconnect remain pending. |
+| Cancelled usage refresh | A cancelled run now displays its recorded usage and offers a refresh action that reloads saved run details. This allows the user to check counters after an in-flight provider call returns. | Frontend build and lint only; a real in-flight cancellation remains pending. |
 | Partial run-detail failures | The dashboard retains previously loaded trace, source, and claim data when one detail request fails, shows a load error, and offers a retry action. | Frontend build and lint only; failure injection in a browser remains pending. |
 | Older run status refresh | Detail fetches and progress reconciliation update the matching loaded history row, including rows beyond the first page. | Frontend build and lint only; a long-running older run remains to be exercised in a browser. |
 | Web reader DNS rebinding | The connection transport validates every address it may connect to, rather than trusting a separate earlier DNS lookup. A regression test changes a hostname from a public address to loopback between validation and connection and confirms the request is blocked. Embedded URL credentials are also rejected. The full Java suite passed: 170 tests, 0 failures, 0 errors. | Local regression suite only; hosted egress rules and a controlled rebinding test remain pending. |
@@ -45,6 +46,8 @@ The browser fixture inserted 21 clearly named runs and two reports into the loca
 The local browser account-switch check confirmed that signing out of Alice and into Bob cleared Alice's history from the dashboard. Docker Desktop had stopped before this check; it was restarted, the existing Compose stack was brought back up, and readiness returned 200 before the browser check.
 
 The dashboard now reopens the newest unfinished run after a reload and fetches its saved detail while the progress stream reconnects. The queued-run browser check exposed copy that claimed a report was generating while the run was still PENDING; queued and in-progress empty states now describe their actual status.
+
+Cancelled runs can receive final usage after the cancellation event closes the progress stream. The dashboard now shows recorded usage and a refresh control in the cancelled-run panel.
 
 Run-detail requests now report partial failures and leave previously loaded data visible. A retry action refreshes the run status, trace, sources, and claims, so a temporary API failure does not look like an empty research result.
 

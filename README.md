@@ -220,6 +220,7 @@ Set `AUTH_ALLOWED_ORIGINS` to the exact frontend origins you serve. Use HTTPS an
 
 PDFs preserve headings, lists, tables, code, and HTTP/HTTPS citation links. Report images, embedded media, and user-supplied styles are removed; the renderer cannot load remote or local resources. Citation links remain clickable and are not fetched during rendering.
 PDF export accepts at most 500,000 Markdown characters and a 2,000-character title. At most two exports render at once per backend process; further requests receive a retryable 503. Oversized saved reports remain available as Markdown and receive a 413 on PDF export.
+Unchanged saved revisions reuse a small in-memory PDF cache. The cache holds at most eight PDFs and 16 MiB per backend process; each PDF must be at most 4 MiB to be cached. Restarting the backend clears it.
 
 Report revisions are saved as separate rows. When reflection revises a draft, both the original evidence-rendered draft and final report commit with the completed run. `GET /api/runs/{id}/report` returns the latest; add `?version=2` to retrieve a specific revision. The same option works on `GET /api/runs/{id}/pdf`. Both routes check run ownership. `previousDraftContent` contains the immediately preceding stored revision when one exists. Flyway applies the report-revision migration during startup. Older drafts that were overwritten before this fix cannot be reconstructed, so a legacy v2 row may have no v1 to retrieve.
 

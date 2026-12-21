@@ -23,8 +23,15 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.concurrent.Semaphore;
 
 /**
@@ -40,11 +47,20 @@ public class PdfReportService {
     private static final Logger log = LoggerFactory.getLogger(PdfReportService.class);
     static final int MAX_MARKDOWN_CHARS = 500_000;
     static final int MAX_TITLE_CHARS = 2_000;
+    private static final int MAX_CACHED_PDF_BYTES = 4 * 1024 * 1024;
+    private static final int MAX_CACHE_BYTES = 16 * 1024 * 1024;
+    private static final int MAX_CACHE_ENTRIES = 8;
     private static final Semaphore RENDER_SLOTS = new Semaphore(2);
 
     private final Parser flexmarkParser;
     private final HtmlRenderer flexmarkRenderer;
     private final String outputDir;
+    private final Map<CacheKey, byte[]> pdfCache = new LinkedHashMap<>(16, 0.75f, true);
+    private int cachedBytes;
+
+    private record CacheKey(String reportId, String runId, int version, String title,
+                            Instant createdAt, String evidencePolicy, int totalSources,
+                            String markdownDigest) {}
 
     public PdfReportService(@Value("${research-agent.reports.output-dir:./reports}") String outputDir) {
         this.outputDir = outputDir;
@@ -61,6 +77,13 @@ public class PdfReportService {
         if ((markdown != null && markdown.length() > MAX_MARKDOWN_CHARS)
                 || (report.getTitle() != null && report.getTitle().length() > MAX_TITLE_CHARS)) {
             throw new ResponseStatusException(HttpStatus.valueOf(413), "Report is too large for PDF export");
+        }
+        CacheKey cacheKey = new CacheKey(report.getId(), report.getRunId(), report.getVersion(),
+                report.getTitle(), report.getCreatedAt(), report.getEvidencePolicy(),
+                report.getTotalSources(), sha256(markdown == null ? "" : markdown));
+        synchronized (pdfCache) {
+            byte[] cached = pdfCache.get(cacheKey);
+            if (cached != null) return cached.clone();
         }
         if (!RENDER_SLOTS.tryAcquire()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "PDF renderer is busy; try again shortly");
@@ -81,12 +104,34 @@ public class PdfReportService {
             builder.withHtmlContent(xhtml, null);
             builder.toStream(os);
             builder.run();
-            return os.toByteArray();
+            byte[] rendered = os.toByteArray();
+            if (rendered.length <= MAX_CACHED_PDF_BYTES) {
+                synchronized (pdfCache) {
+                    byte[] previous = pdfCache.put(cacheKey, rendered);
+                    if (previous != null) cachedBytes -= previous.length;
+                    cachedBytes += rendered.length;
+                    while (pdfCache.size() > MAX_CACHE_ENTRIES || cachedBytes > MAX_CACHE_BYTES) {
+                        CacheKey eldest = pdfCache.keySet().iterator().next();
+                        cachedBytes -= pdfCache.remove(eldest).length;
+                    }
+                }
+                return rendered.clone();
+            }
+            return rendered;
         } catch (Exception e) {
             log.error("Failed to render PDF for run {} (error type: {})", report.getRunId(), e.getClass().getSimpleName());
             throw new RuntimeException("PDF generation failed", e);
         } finally {
             RENDER_SLOTS.release();
+        }
+    }
+
+    private static String sha256(String value) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            return HexFormat.of().formatHex(digest.digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 unavailable", e);
         }
     }
 

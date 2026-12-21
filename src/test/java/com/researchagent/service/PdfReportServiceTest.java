@@ -11,6 +11,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.springframework.web.server.ResponseStatusException;
 
@@ -104,6 +105,37 @@ class PdfReportServiceTest {
         assertThatThrownBy(() -> pdfReportService.generatePdfBytes(report))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         error -> assertThat(error.getStatusCode().value()).isEqualTo(413));
+    }
+
+    @Test
+    void unchangedRevisionUsesCacheButChangedContentAndVersionRenderAgain() {
+        AtomicInteger renders = new AtomicInteger();
+        PdfReportService countingService = new PdfReportService("./target/test-reports") {
+            @Override
+            String buildStyledXhtml(ReportResponse report) {
+                renders.incrementAndGet();
+                return super.buildStyledXhtml(report);
+            }
+        };
+        ReportResponse report = new ReportResponse();
+        report.setId("saved-report");
+        report.setRunId("saved-run");
+        report.setVersion(1);
+        report.setTitle("Saved report");
+        report.setMarkdownContent("Original content");
+
+        byte[] first = countingService.generatePdfBytes(report);
+        byte originalFirstByte = first[0];
+        first[0] = 0;
+        byte[] cached = countingService.generatePdfBytes(report);
+        assertThat(cached[0]).isEqualTo(originalFirstByte);
+        assertThat(renders).hasValue(1);
+
+        report.setMarkdownContent("Revised content");
+        countingService.generatePdfBytes(report);
+        report.setVersion(2);
+        countingService.generatePdfBytes(report);
+        assertThat(renders).hasValue(3);
     }
 
     @Test

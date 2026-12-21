@@ -83,8 +83,8 @@ sequenceDiagram
 |---|---|---|
 | **Authentication and ownership** | API and Service | Configured local accounts with BCrypt hashes and session cookies. All run routes require sign-in and check the owner; listing returns only the current user's runs. |
 | **PDF resource isolation** | PDF Renderer | Report markup is sanitized; all external resource loading is denied before and after URI resolution, including HTTP, local files, fonts, stylesheets, and images. |
-| **SSRF DNS Pre-Resolution** | Network Layer | `SafeWebReader`: Pre-resolves IP via InetAddress before HTTP request. Blocks `127.0.0.0/8`, `::1`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.169.254` (cloud metadata), and `fc00::/7` (IPv6 ULA). |
-| **Redirect Bypass Protection** | HTTP Client | `SafeWebReader`: Manual per-hop redirect loop (max 3 hops). Re-validates target IP at every redirect hop to prevent 302 redirect bypass. |
+| **SSRF connection-time DNS validation** | Network Layer | `SafeWebReader` checks every resolved address in the HTTP connection manager before connecting, including on redirects. It rejects loopback, private, link-local, metadata, and IPv6 ULA destinations, as well as URLs containing credentials. |
+| **Redirect Bypass Protection** | HTTP Client | `SafeWebReader` follows at most three redirects manually. Each hop undergoes URL validation and connection-time address validation. |
 | **Prompt Injection Defense** | LLM Context | `ReaderAgent`: Wraps untrusted crawled HTML inside `<untrusted_web_content>` XML blocks with explicit system prompt boundary rules. |
 | **Mid-Run Cost Cap** | Token Tracker | `CostTracker`: Model pricing table in paise (1 INR = 100 paise). Immediately aborts LLM loop if run cost exceeds target budget (default ₹15). |
 | **Global Daily Spend Cap** | Service Level | `DailySpendCapService`: Rejects new runs if cumulative daily spend exceeds configured threshold (default ₹500 / 50,000 paise). |

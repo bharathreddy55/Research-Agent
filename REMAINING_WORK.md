@@ -42,6 +42,7 @@ Record run IDs, screenshots, response IDs, and redacted logs in [the Sprint 6 ac
 - [ ] Implement the approved retention/deletion workflow and verify backup expiry. Until then, runs, reports, source text, and traces remain stored indefinitely.
 - [ ] If more than one backend instance is needed, add shared sessions or tested sticky routing and make the per-user active-run limit transactionally safe across instances. Recheck stream reconnect and worker ownership under multi-instance load.
 - [ ] Decide whether public sign-up, self-service password recovery, or automatic restart of partially completed runs is required. None is part of the current single-instance invite-only baseline.
-- [ ] Refresh outdated checklist and overview text after hosted acceptance. In particular, [the user sprint checklist](YOUR_SPRINTS.md) still presents uncompleted local setup tasks and refers to “verified claims” even though current evidence labels are intentionally more cautious.
+- [x] Replace the outdated [owner checklist](YOUR_SPRINTS.md) and correct the README description of web-reader DNS validation.
+- [ ] Refresh the broader project overview after hosted acceptance with the observed provider behavior and pilot results.
 
 **Release gate:** The private pilot is ready only when the staging deployment, two-account security checks, real-provider run, evidence review, backup restore, alert delivery, and the hosted [acceptance matrix](SPRINT6_ACCEPTANCE.md) have been completed and recorded.

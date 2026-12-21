@@ -41,6 +41,7 @@ Record run IDs, screenshots, response IDs, and redacted logs in [the Sprint 6 ac
 
 - [ ] Implement the approved retention/deletion workflow and verify backup expiry. Until then, runs, reports, source text, and traces remain stored indefinitely.
 - [ ] If more than one backend instance is needed, add shared sessions or tested sticky routing and make the per-user active-run limit transactionally safe across instances. Recheck stream reconnect and worker ownership under multi-instance load.
+- [ ] If PDF export must support larger reports or high concurrency, add a bounded rendering worker with a deadline and a version-keyed PDF cache. The current per-process input and concurrency limits prevent unbounded simultaneous rendering but do not stop a renderer that hangs inside a request.
 - [ ] Decide whether public sign-up, self-service password recovery, or automatic restart of partially completed runs is required. None is part of the current single-instance invite-only baseline.
 - [x] Replace the outdated [owner checklist](YOUR_SPRINTS.md) and correct the README description of web-reader DNS validation.
 - [ ] Refresh the broader project overview after hosted acceptance with the observed provider behavior and pilot results.

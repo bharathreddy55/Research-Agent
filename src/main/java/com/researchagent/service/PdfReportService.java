@@ -14,7 +14,9 @@ import org.jsoup.safety.Safelist;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -23,6 +25,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.concurrent.Semaphore;
 
 /**
  * Styled PDF export of saved research evidence.
@@ -35,6 +38,9 @@ import java.time.format.DateTimeFormatter;
 public class PdfReportService {
 
     private static final Logger log = LoggerFactory.getLogger(PdfReportService.class);
+    static final int MAX_MARKDOWN_CHARS = 500_000;
+    static final int MAX_TITLE_CHARS = 2_000;
+    private static final Semaphore RENDER_SLOTS = new Semaphore(2);
 
     private final Parser flexmarkParser;
     private final HtmlRenderer flexmarkRenderer;
@@ -51,8 +57,16 @@ public class PdfReportService {
      * Renders a {@link ReportResponse} to a PDF byte array.
      */
     public byte[] generatePdfBytes(ReportResponse report) {
-        String xhtml = buildStyledXhtml(report);
+        String markdown = report.getMarkdownContent();
+        if ((markdown != null && markdown.length() > MAX_MARKDOWN_CHARS)
+                || (report.getTitle() != null && report.getTitle().length() > MAX_TITLE_CHARS)) {
+            throw new ResponseStatusException(HttpStatus.valueOf(413), "Report is too large for PDF export");
+        }
+        if (!RENDER_SLOTS.tryAcquire()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "PDF renderer is busy; try again shortly");
+        }
         try (ByteArrayOutputStream os = new ByteArrayOutputStream()) {
+            String xhtml = buildStyledXhtml(report);
             PdfRendererBuilder builder = new PdfRendererBuilder();
             builder.useFastMode();
             // In OpenHTMLtoPDF 1.0.10, image loading bypasses the access predicates.
@@ -71,6 +85,8 @@ public class PdfReportService {
         } catch (Exception e) {
             log.error("Failed to render PDF for run {} (error type: {})", report.getRunId(), e.getClass().getSimpleName());
             throw new RuntimeException("PDF generation failed", e);
+        } finally {
+            RENDER_SLOTS.release();
         }
     }
 

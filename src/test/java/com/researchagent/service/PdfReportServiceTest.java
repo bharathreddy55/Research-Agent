@@ -6,8 +6,16 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
+import org.springframework.web.server.ResponseStatusException;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class PdfReportServiceTest {
 
@@ -85,5 +93,55 @@ class PdfReportServiceTest {
         assertThat(pdfReportService.buildStyledXhtml(report))
                 .contains("Legacy report; evidence checks unavailable")
                 .doesNotContain("99% Verified");
+    }
+
+    @Test
+    void oversizedSavedReportIsRejectedBeforeRendering() {
+        ReportResponse report = new ReportResponse();
+        report.setRunId("oversized-run");
+        report.setMarkdownContent("x".repeat(PdfReportService.MAX_MARKDOWN_CHARS + 1));
+
+        assertThatThrownBy(() -> pdfReportService.generatePdfBytes(report))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        error -> assertThat(error.getStatusCode().value()).isEqualTo(413));
+    }
+
+    @Test
+    void concurrentRendersAreLimitedAndSlotsAreReleased() throws Exception {
+        CountDownLatch entered = new CountDownLatch(2);
+        CountDownLatch proceed = new CountDownLatch(1);
+        PdfReportService blockingService = new PdfReportService("./target/test-reports") {
+            @Override
+            String buildStyledXhtml(ReportResponse report) {
+                entered.countDown();
+                try {
+                    if (!proceed.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Timed out waiting for test");
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(e);
+                }
+                return super.buildStyledXhtml(report);
+            }
+        };
+        ReportResponse report = new ReportResponse();
+        report.setRunId("bounded-run");
+        report.setTitle("Bounded report");
+        report.setMarkdownContent("Small report");
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<byte[]> first = executor.submit(() -> blockingService.generatePdfBytes(report));
+            Future<byte[]> second = executor.submit(() -> blockingService.generatePdfBytes(report));
+            try {
+                assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
+                assertThatThrownBy(() -> blockingService.generatePdfBytes(report))
+                        .isInstanceOfSatisfying(ResponseStatusException.class,
+                                error -> assertThat(error.getStatusCode().value()).isEqualTo(503));
+            } finally {
+                proceed.countDown();
+            }
+            assertThat(first.get(10, TimeUnit.SECONDS).length).isGreaterThan(1000);
+            assertThat(second.get(10, TimeUnit.SECONDS).length).isGreaterThan(1000);
+        }
+        assertThat(pdfReportService.generatePdfBytes(report).length).isGreaterThan(1000);
     }
 }

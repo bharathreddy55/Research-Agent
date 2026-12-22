@@ -1,11 +1,11 @@
 # Remaining work to reach a private pilot
 
-Status checked against the repository on 21 December 2026. The local Docker stack, ownership checks, durable job queue, progress replay, report history, PDF generation, and basic browser flows have been exercised. The latest recorded full Java suite passed 175 tests; frontend build and lint passed. These are local results. The staging HTTPS Compose overlay and Caddy configuration validate locally, but no hosted staging site or reviewed real-provider research run has been accepted. The working assumption is an invite-only pilot with one backend instance, as described in [the operations record](SPRINT5_OPERATIONS.md).
+Status checked against the repository on 21 December 2026. The local Docker stack, ownership checks, durable job queue, progress replay, report history, PDF generation, and basic browser flows have been exercised. The latest recorded full Java suite passed 175 tests; frontend build and lint passed. These are local results. The owner selected the [₹0 Oracle plan](ZERO_COST_STAGING_PLAN.md); its one-origin Compose overlay and Caddy configuration validate locally, but no hosted staging site or reviewed real-provider research run has been accepted. The working assumption is an invite-only pilot with one backend instance, as described in [the operations record](SPRINT5_OPERATIONS.md).
 
 ## 1. Inputs the project owner or operator must supply
 
-- [ ] Choose the pilot host and HTTPS domain. Identify who operates it and who receives incidents.
-- [ ] Provide a staging PostgreSQL database, RabbitMQ, and Redis with private network access and secrets. Supabase may supply PostgreSQL, but no Supabase project is currently connected. It does not replace RabbitMQ, Redis, or the Java backend.
+- [ ] Create an Oracle Always Free Arm VM and one free DNS hostname for the chosen pilot path. Identify who operates it and who receives incidents. Capacity and an account verification hold are outside the repository's control.
+- [ ] Provision PostgreSQL, RabbitMQ, and Redis as private containers on that VM with unique secrets and persistent PostgreSQL/RabbitMQ volumes. Supabase remains an optional later PostgreSQL provider; no Supabase project is currently connected.
 - [ ] Supply a real AI provider credential and a search provider credential through the hosting secret store. Keep them out of Git, chat, and frontend variables. The current local stack uses an explicit mock model and lacks a working live search provider.
 - [ ] Provide two disposable invited test accounts and agree on account creation, password reset, and revocation for the pilot.
 - [ ] Choose the backup location and retention period, alert destination, and on-call contact.
@@ -13,7 +13,7 @@ Status checked against the repository on 21 December 2026. The local Docker stac
 
 ## 2. Staging deployment — developer and operator
 
-- [ ] Deploy a single backend and frontend behind HTTPS, connected to PostgreSQL, RabbitMQ, and Redis. Configure `VITE_API_ORIGIN` at frontend build time; use the exact frontend origin in `AUTH_ALLOWED_ORIGINS`, `AUTH_COOKIE_SECURE=true`, and same-site cookie routing. Use [the staging Compose file](docker-compose.staging.yml) and [the runbook](OPERATIONS_RUNBOOK.md) as starting points.
+- [ ] Deploy a single backend and frontend behind HTTPS, connected to the private PostgreSQL, RabbitMQ, and Redis containers. Configure `VITE_API_ORIGIN` at frontend build time; use the same HTTPS origin in `AUTH_ALLOWED_ORIGINS`, set `AUTH_COOKIE_SECURE=true`, and verify the session cookie. Use [the base Compose file](docker-compose.yml), [the one-origin overlay](docker-compose.staging.free.yml), and [the runbook](OPERATIONS_RUNBOOK.md).
 - [ ] Store all service and provider credentials in deployment secrets. Keep backend, database, broker, and Redis ports off the public internet.
 - [ ] Restore a PostgreSQL backup into a separate staging database and start the candidate image against it. Verify Flyway V1–V4 or follow the reviewed one-time baseline procedure for an older schema. Record the deployed commit, image digest, schema version, backup ID, and rollback image.
 - [ ] Connect log collection and alerts for readiness, overdue outbox work, failed-run spikes, monitor-query failure, queue depth, and backup failures. Send a test notification to the actual recipient.

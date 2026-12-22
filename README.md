@@ -134,6 +134,8 @@ For a temporary staging host, copy [`staging.env.example`](staging.env.example) 
 
 For the first single-host private pilot, use [`staging.singlehost.env.example`](staging.singlehost.env.example) and combine [`docker-compose.yml`](docker-compose.yml) with the same HTTPS overlay. This starts PostgreSQL, RabbitMQ, and Redis privately on the host as well as the backend and frontend. The [runbook](OPERATIONS_RUNBOOK.md) gives the exact command and required host setup; this arrangement still needs a real server, DNS, and tested backups.
 
+The selected ₹0 pilot route uses an Oracle Always Free Arm VM and one free DNS hostname. See [the zero-cost staging plan](ZERO_COST_STAGING_PLAN.md), [`staging.oracle.env.example`](staging.oracle.env.example), and the [single-origin HTTPS overlay](docker-compose.staging.free.yml). The VM, DNS, free-tier provider access, and real-provider acceptance are not yet in place.
+
 ### 2. Local CLI Execution (Without Docker)
 ```bash
 # Set Gemini API Key

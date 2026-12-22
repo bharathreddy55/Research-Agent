@@ -2,7 +2,9 @@
 
 This runbook supports two staging layouts: a single host running all services in Compose, or one host connected to managed PostgreSQL, RabbitMQ, and Redis. Both use one Java backend instance behind HTTPS. The frontend and backend must share a site for the current SameSite cookie policy. The deployment owner must fill in the actual hostnames, credentials, backup location, alert destination, and on-call contact before hosting users.
 
-## Recommended single-host private pilot
+The owner chose the [₹0 Oracle Always Free pilot plan](ZERO_COST_STAGING_PLAN.md). It uses one DuckDNS hostname and [the single-origin HTTPS overlay](docker-compose.staging.free.yml). The current container image tags all publish ARM64 manifests; this was checked before preparing the plan. Follow the plan's account and DNS steps first, then use the commands there. The instructions below describe the paid single-host or managed-service alternatives.
+
+## Paid single-host alternative
 
 For the first hosted acceptance pass, use one Ubuntu Droplet with Docker Engine and the Compose plugin. Start with around 4 vCPUs and 8 GiB RAM to leave room for the Java/Node image builds and running services; measure actual usage before resizing. Choose a region close to pilot users. Add an SSH key, monitoring, and a cloud firewall that permits TCP 80/443 from the internet and TCP 22 only from the operator's address. Keep database, RabbitMQ, Redis, and application ports off the public firewall. Docker-published ports may bypass host firewall rules, so use the cloud firewall as the outer boundary.
 

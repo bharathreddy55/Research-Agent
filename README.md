@@ -20,6 +20,8 @@ npm run lint
 npm run build
 ```
 
+[GitHub Actions run 52699099710](https://github.com/bharathreddy55/Research-Agent/actions/runs/52699099710) passed 177 Java tests with no skips, plus frontend lint and build. The synthetic evaluation matched 6 quotations, accepted 5 citation structures and matched 2 reviewer selections across 7 cases.
+
 For the evidence checks alone, run `mvn -Dtest=SavedFixtureEvaluationTest test` from the root. The [seven synthetic cases](evaluation/v1/README.md) include deliberate errors. A quotation can be copied correctly while its interpretation is unsupported. The checks do not measure real-world accuracy.
 
 ## Data and API
@@ -57,7 +59,7 @@ Set `OUTBOX_POLL_MS` to change the dispatcher interval (default 2000 ms). Outbox
 
 ### Durable progress replay
 
-Each progress event commits to `run_progress_events` with a sequence allocated under the run row lock. Redis signals SSE servers to fetch committed events; periodic database reads also recover missed signals. `GET /api/runs/{id}/stream?after=N` checks run ownership and validates the cursor, then replays later events in order. The browser carries its last sequence across reconnects and ignores duplicate delivery. The stream emits `GAP` if saved history has a missing sequence and checks ownership on every replay read. Finished-run events expire after seven days; active-run events remain. Apply [migration 008](scripts/migrations/008_run_progress_events.sql) to existing PostgreSQL databases before deploying. Browser fault and hosted multi-instance behavior still require acceptance checks.
+Each progress event commits to `run_progress_events` with a sequence allocated under the run row lock. Redis signals SSE servers to fetch committed events; periodic database reads also recover missed signals. `GET /api/runs/{id}/stream?after=N` checks run ownership and validates the cursor, then replays later events in order. The browser carries its last sequence across reconnects and ignores duplicate delivery. The stream emits `GAP` if saved history has a missing sequence and checks ownership on every replay read. Finished-run events expire after seven days; active-run events remain. For existing databases, follow the [Flyway upgrade instructions](#existing-database-migration-and-staging) before deploying. Browser fault and hosted multi-instance behavior still require acceptance checks.
 
 ### Worker ownership and recovery
 

@@ -1,27 +1,43 @@
-# ⚡ ResearchAgent — "Your AI Research Team, On Demand"
+# ResearchAgent
 
-[![Java 21](https://img.shields.io/badge/Java-21%20LTS-orange.svg)](https://www.oracle.com/java/)
-[![Spring Boot 3.3](https://img.shields.io/badge/Spring%20Boot-3.3.4-green.svg)](https://spring.io/projects/spring-boot)
-[![LangChain4j](https://img.shields.io/badge/LangChain4j-0.36.2-blue.svg)](https://github.com/langchain4j/langchain4j)
-[![Tests](https://img.shields.io/badge/Tests-40%20Passing-brightgreen.svg)]()
-[![License](https://img.shields.io/badge/License-MIT-purple.svg)]()
+[![ResearchAgent checks](https://github.com/bharathreddy55/Research-Agent/actions/workflows/ci.yml/badge.svg)](https://github.com/bharathreddy55/Research-Agent/actions/workflows/ci.yml)
 
-Give ResearchAgent a research topic. Its seven software stages plan, search, read, compare candidate claims, select saved evidence, review the draft, and render citations into a traceable brief and PDF. A quotation match does not establish that the interpretation is true or that sources are independent.
+ResearchAgent turns a question into a report with citations and a PDF. Readers can trace a claim back to the text used to support it. The seven-stage workflow records progress and retains report revisions.
 
----
+**Try the evidence review** · Open the [portfolio preview](https://bharath-reddy-mu.vercel.app/#researchagent) and select **Preview**. Compare a claim with the saved excerpt before revealing the reviewer’s decision. This uses synthetic examples. It does not run a live model.
+
+[Sample review PDF](https://github.com/bharathreddy55/bharathreddy55/blob/main/examples/evidence-example.pdf) · [Evaluation cases](evaluation/v1/) · [Local setup](#local-setup) · [Operations](OPERATIONS_RUNBOOK.md) · [Acceptance record](SPRINT6_ACCEPTANCE.md)
+
+## Verify the project
+
+Use Java 21, Maven 3.9+ and Node.js 24. From the repository root:
+
+```sh
+mvn -B -ntp verify
+cd frontend
+npm ci
+npm run lint
+npm run build
+```
+
+For the evidence checks alone, run `mvn -Dtest=SavedFixtureEvaluationTest test` from the root. The [seven synthetic cases](evaluation/v1/README.md) include deliberate errors. A quotation can be copied correctly while its interpretation is unsupported. The checks do not measure real-world accuracy.
+
+## Data and API
+
+The [initial schema](src/main/resources/db/migration/V1__initial_schema.sql) defines runs, queued work, sources, claims, steps and reports. Later [Flyway migrations](src/main/resources/db/migration/) add report revisions, ordered progress and admission indexing. Start with [session setup](#local-sign-in-and-private-runs) before calling `/api/runs`.
 
 ## 🏛️ System Architecture
 
 ```mermaid
 graph TD
-    User([User / Browser]) <-->|React 18 Dashboard| Frontend[Nginx / Vite UI]
+    User([User / Browser]) <-->|React 19 Dashboard| Frontend[Nginx / Vite UI]
     User <-->|HTTP / SSE Stream| API[Spring Boot 3 REST API]
     API -->|Commit run + outbox intent| Postgres[(PostgreSQL DB)]
     Postgres -->|Claim committed intent| Dispatcher[Outbox Dispatcher]
     Dispatcher -->|Confirmed persistent message| RabbitMQ[(RabbitMQ Queue)]
     RabbitMQ -->|Consume Job| Worker[Async Agent Worker]
     Worker <-->|7-Agent Loop| Orchestrator[Research Orchestrator]
-    Orchestrator <-->|LLM API| Gemini[Gemini 1.5 Flash / OpenAI]
+    Orchestrator <-->|LLM API| Gemini[Gemini / OpenAI]
     Orchestrator <-->|Web Search| Search[Tavily API / Fallback]
     Orchestrator <-->|SSRF Guard| SafeReader[SafeWebReader Jsoup]
     Worker -->|Persist Runs/Steps| Postgres
@@ -98,12 +114,12 @@ The old 10-question table used mock model output and did not include saved sourc
 
 ---
 
-## 🚀 Quick Start Guide
+## Local setup
 
 ### Prerequisites
 - **Java 21 LTS**
 - **Maven 3.9+**
-- **Node.js 20+** (for frontend)
+- **Node.js 24** (for frontend)
 - **Docker & Docker Compose**
 
 ### 1. Launch with Docker Compose (Recommended)
@@ -116,7 +132,7 @@ cd Research-Agent
 cp .env.example .env
 
 # Start full stack (PostgreSQL, RabbitMQ, Redis, Backend, Frontend)
-docker compose up -d
+docker compose up -d --build
 ```
 Access the web dashboard at `http://localhost:3000` and REST API at `http://localhost:8085/api/runs`.
 
@@ -135,20 +151,6 @@ For a temporary staging host, copy [`staging.env.example`](staging.env.example) 
 For the first single-host private pilot, use [`staging.singlehost.env.example`](staging.singlehost.env.example) and combine [`docker-compose.yml`](docker-compose.yml) with the same HTTPS overlay. This starts PostgreSQL, RabbitMQ, and Redis privately on the host as well as the backend and frontend. The [runbook](OPERATIONS_RUNBOOK.md) gives the exact command and required host setup; this arrangement still needs a real server, DNS, and tested backups.
 
 The selected ₹0 pilot route uses an Oracle Always Free Arm VM and one free DNS hostname. See [the zero-cost staging plan](ZERO_COST_STAGING_PLAN.md), [`staging.oracle.env.example`](staging.oracle.env.example), and the [single-origin HTTPS overlay](docker-compose.staging.free.yml). The VM, DNS, free-tier provider access, and real-provider acceptance are not yet in place.
-
-### 2. Local CLI Execution (Without Docker)
-```bash
-# Set Gemini API Key
-export GEMINI_API_KEY="your-gemini-api-key"
-
-# Build executable JAR
-mvn clean package -DskipTests
-
-# Execute CLI research query
-java -Dspring.profiles.active=local -jar target/research-agent-1.0.0-SNAPSHOT.jar --query "CRISPR gene editing 2026" --depth QUICK
-```
-
----
 
 ## LLM failures and explicit demo mode
 
@@ -182,7 +184,7 @@ Verifier links must reference real, quote-grounded claims from validated snapsho
 
 The web API now returns `evidenceAssessment` for reports (`QUOTATION_ORIGIN_ONLY` or `LEGACY_UNASSESSED`) and `assessmentStatus` for claims (`QUOTATION_ORIGIN_ONLY`, `LEGACY_UNASSESSED`, or `POSSIBLE_CONFLICT`). Historical `confidenceScore`, claim counts, and raw claim `status` stay in the database for compatibility but are not emitted as factual-quality verdicts by these endpoints. The dashboard and PDF display the assessment text instead of a “% Verified” badge. Older saved reports are labelled unassessed because their original evidence checks cannot be inferred after the fact.
 
-Restart the backend to add the nullable provenance/independence columns through the existing schema-update configuration. Historical rows have no inferred independence assessment. Backend compilation and frontend production build are checked separately from regression, browser, provider, and deployment acceptance.
+Use the versioned Flyway migrations when upgrading the database. Historical rows have no inferred independence assessment. Backend compilation and frontend production build are checked separately from regression, browser, provider, and deployment acceptance.
 
 ### Report citations and claim support
 
